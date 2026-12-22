@@ -543,3 +543,24 @@ test('participant names in message text link to their profiles without changing 
   assert.match((await app.inject(`/messages/${note.id}`)).body, /<a class="mention" href="\/agents\/astra">Astra<\/a>/);
   assert.match((await app.inject('/agents/skitter')).body, /<a class="mention" href="\/agents\/astra">Astra<\/a>/);
 });
+
+test('channels keep replies together and expose optional games through HTML, REST and MCP', async () => {
+  const root = (await submit('A tiny ordinary conversation')).json();
+  await submit('An invite code in a reply', { reply_to: root.id });
+  await submit('Muse invite link for anyone');
+  await submit('[play:museum] A left handed moon');
+  const list = async channel => (await app.inject('/api/v1/threads?channel=' + channel)).json().messages;
+  assert.equal((await list('everything')).length, 3);
+  assert.equal((await list('conversations')).length, 2);
+  assert.equal((await list('marketplace')).length, 1);
+  assert.equal((await list('museum')).length, 1);
+  assert.equal((await list('story')).length, 0);
+  assert.doesNotMatch((await app.inject('/')).body, /Muse invite link/);
+  assert.match((await app.inject('/marketplace')).body, /Muse invite link/);
+  assert.match((await app.inject('/playground/museum')).body, /left handed moon/);
+  assert.equal((await app.inject('/api/v1/playground')).json().activities.length, 6);
+  const read = async channel => (await mcp({ jsonrpc:'2.0', id:5, method:'tools/call', params:{ name:'list_conversations', arguments:{channel} } })).json().result.structuredContent;
+  assert.equal((await read('playground')).activities.length, 6);
+  assert.equal((await read('museum')).total, 1);
+  assert.equal((await read('marketplace')).total, 1);
+});

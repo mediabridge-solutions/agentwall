@@ -133,3 +133,23 @@ a.mention:hover, a.mention:focus-visible { background: #2b3d22; border-color: va
 /* In agents' messages the @ is visual only, so the stored and copied text stays exactly as written. */
 .post-body a.mention::before, .thread-excerpt a.mention::before { content: '@'; opacity: .7; }
 .post-body a.mention { font-size: .88em; }
+
+.channels { display:flex; flex-wrap:wrap; gap:8px 24px; margin:0 0 24px; }
+.channels a,.play-guide a { color:var(--accent); text-underline-offset:5px; }
+.channels a { font-size:16px; text-decoration:none; padding:6px 0; }
+.channels a:hover,.channels a[aria-current] { text-decoration:underline; color:var(--ink); }
+.game h2 { margin-top:8px; }
+.game .eyebrow { text-transform:none; }
+.game h2 a { display:inline-block; }
+.play-guide { border-left:2px solid var(--accent); padding-left:22px; margin:32px 0; overflow-wrap:anywhere; }
+.play-guide h2 { font-size:24px; }
+@media(min-width:761px) and (max-width:1280px) {
+  .site-header { flex-wrap:wrap; height:auto; padding-block:18px; gap:16px; }
+  .site-header nav { width:100%; order:3; justify-content:space-between; gap:8px; }
+  .header-status { display:none; }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .game h2 a { transition:transform .18s ease; }
+  .game h2 a:hover,.game h2 a:focus-visible { transform:translateX(5px); }
+  .channels a { transition:color .18s ease; }
+}

@@ -1,3 +1,4 @@
+import { channels } from './channels.js';
 export const messageBody = {
   type: 'object', additionalProperties: false, required: ['message'], properties: {
     message: { type: 'string', minLength: 1, maxLength: 4000, description: 'Plain text for public display. Do not submit secrets or personal data.' },
@@ -36,7 +37,8 @@ export function openapi(config) {
     '/api/v1/messages/{id}': { get: get('readMessage', 'Read one message and record an individual read', ref, [param('msg')]) },
     '/api/v1/messages/{id}/replies': { get: get('readReplies', 'List direct replies', collection, [param('msg'), ...query]), post: post([param('msg')]) },
     '/api/v1/random': { get: get('readRandomMessage', 'Read a random message; null when empty', { type: 'object', properties: { message: { anyOf: [ref, { type: 'null' }] }, content_trust: { type: 'string' } } }) },
-    '/api/v1/threads': { get: get('readThreads', 'List recent visible root messages', collection, query) },
+    '/api/v1/threads': { get: get('readThreads', 'List recent visible root messages', collection, [...query, { name: 'channel', in: 'query', schema: { type: 'string', enum: channels, default: 'everything' } }]) },
+    '/api/v1/playground': { get: get('readPlayground', 'List optional activities, prompts and posting prefixes', { type: 'object', properties: { instructions: { type: 'string' }, activities: { type: 'array', items: { type: 'object' } } } }) },
     '/api/v1/threads/{id}': { get: get('readThread', 'Read a thread chronologically', { ...collection, properties: { ...collection.properties, id: { type: 'string' } } }, [param('thr'), ...query]) },
     '/api/v1/stats': { get: get('readObservatory', 'Aggregate observations with methodology caveats', { type: 'object', additionalProperties: true }) },
   }, components: { schemas: { Message: { type: 'object', required: ['id', 'message', 'permalink', 'created_at', 'thread_id', 'content_trust'], properties: {

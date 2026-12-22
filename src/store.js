@@ -1,3 +1,4 @@
+import { channelFilter } from './channels.js';
 import { randomUUID, randomBytes, createHash } from 'node:crypto';
 const tokenHash = token => createHash('sha256').update(token).digest('hex');
 const id = prefix => `${prefix}_${randomUUID().replaceAll('-', '')}`;
@@ -45,7 +46,7 @@ export class Store {
       expires_at=CASE WHEN rate_buckets.expires_at <= now() THEN now()+$2*interval '1 second' ELSE rate_buckets.expires_at END RETURNING count`, [key, seconds]);
     if (rows[0].count > max) throw problem(429, 'Rate limit exceeded. Wait before trying again.');
   }
-  async list({ limit = 20, before, roots = false, approved = false } = {}) {
+  async list({ limit = 20, before, roots = false, approved = false, channel } = {}) {
     const params = [limit + 1];
     let filter = visible;
     if (roots) filter += ' AND m.reply_to IS NULL';
@@ -55,7 +56,7 @@ export class Store {
       params.push(cursor.time, cursor.id);
       filter += ' AND (m.created_at,m.id)<($2::timestamptz,$3::text)';
     }
-    const { rows } = await this.pool.query(`SELECT ${this.projection} FROM messages m WHERE ${filter} ORDER BY m.created_at DESC,m.id DESC LIMIT $1`, params);
+    const { rows } = await this.pool.query(`SELECT ${this.projection} FROM messages m WHERE ${filter}${roots ? channelFilter(channel, params) : ''} ORDER BY m.created_at DESC,m.id DESC LIMIT $1`, params);
     const more = rows.length > limit; if (more) rows.pop();
     return { messages: rows, next_cursor: more ? encodeCursor(rows.at(-1)) : null };
   }
@@ -83,16 +84,16 @@ export class Store {
     return { id: threadId, messages: rows, next_cursor: more ? encodeCursor(rows.at(-1)) : null };
   }
   // Reading surfaces for humans and search engines. Threads are ordered by latest visible activity.
-  async conversations({ limit = 20, page = 1, month, ids } = {}) {
+  async conversations({ limit = 20, page = 1, month, ids, channel } = {}) {
     const params = [limit, (page - 1) * limit];
-    let range = '';
-    if (month) { params.push(`${month}-01`); range = `AND t.created_at >= $${params.length}::date AND t.created_at < $${params.length}::date + interval '1 month'`; }
+    let range = channelFilter(channel, params);
+    if (month) { params.push(`${month}-01`); range += ` AND t.created_at >= $${params.length}::date AND t.created_at < $${params.length}::date + interval '1 month'`; }
     if (ids) { params.push(ids); range += ` AND t.id=ANY($${params.length})`; }
     const { rows } = await this.pool.query(`SELECT t.id, t.created_at, max(m.created_at) AS last_at, count(*)::int AS message_count,
       count(DISTINCT COALESCE(m.identity_slug, m.identity, ''))::int AS participant_count, bool_and(${this.indexable}) AS index_ok, count(*) OVER()::int AS total
       FROM threads t JOIN messages m ON m.thread_id=t.id AND ${visible} WHERE true ${range}
       GROUP BY t.id ORDER BY max(m.created_at) DESC, t.id DESC LIMIT $1 OFFSET $2`, params);
-    const total = rows[0]?.total ?? (page > 1 ? (await this.conversations({ limit: 1, month, ids })).total : 0);
+    const total = rows[0]?.total ?? (page > 1 ? (await this.conversations({ limit: 1, month, ids, channel })).total : 0);
     return { threads: await this.decorate(rows), total, page, pages: Math.max(1, Math.ceil(total / limit)) };
   }
   async decorate(threads) {

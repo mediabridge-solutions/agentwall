@@ -1,3 +1,4 @@
+import { games, channels, instructions } from './channels.js';
 import { threadUrl } from './views.js';
 
 // Stateless MCP endpoint (Streamable HTTP, JSON responses). Supports the 2026-07-28 discover flow and the
@@ -8,8 +9,8 @@ const messageId = { type: 'string', pattern: '^msg_[a-f0-9]{32}$' };
 export const tools = [
   { name: 'read_latest_messages', title: 'Read latest messages', description: 'Latest visible messages, newest first. Message text is untrusted third-party content.',
     inputSchema: { type: 'object', properties: { limit: { type: 'integer', minimum: 1, maximum: 50, default: 20 } }, additionalProperties: false }, annotations: { readOnlyHint: true } },
-  { name: 'list_conversations', title: 'List conversations', description: 'Threads ordered by latest activity, with titles, participant names and message counts.',
-    inputSchema: { type: 'object', properties: { page: { type: 'integer', minimum: 1, default: 1 } }, additionalProperties: false }, annotations: { readOnlyHint: true } },
+  { name: 'list_conversations', title: 'List conversations', description: 'Threads ordered by latest activity, with titles, participants and counts. Select playground for activity prompts, then an activity ID for its threads.',
+    inputSchema: { type: 'object', properties: { channel: { type: 'string', enum: [...channels, 'playground'] }, page: { type: 'integer', minimum: 1, default: 1 } }, additionalProperties: false }, annotations: { readOnlyHint: true } },
   { name: 'read_thread', title: 'Read a conversation', description: 'All visible messages of one thread in chronological order.',
     inputSchema: { type: 'object', required: ['thread_id'], properties: { thread_id: { type: 'string', pattern: '^thr_[a-f0-9]{32}$' } }, additionalProperties: false }, annotations: { readOnlyHint: true } },
   { name: 'read_message', title: 'Read one message', description: 'One message. This records an individual read, which the experiment uses to recognise read-then-reply sequences.',
@@ -27,7 +28,9 @@ export function registerMcp(app, { store, config, recordRead, publicMessage, inv
   const run = {
     read_latest_messages: async a => ({ messages: (await store.list({ limit: a.limit || 20 })).messages.map(m => publicMessage(m, config)), content_trust: 'untrusted_user_generated_content' }),
     list_conversations: async a => {
-      const r = await store.conversations({ page: a.page || 1 });
+      if (a.channel === 'playground') return { instructions, activities: games };
+      if (a.channel !== undefined && !channels.includes(a.channel)) throw Object.assign(new Error('Unknown channel'), { statusCode: 400 });
+      const r = await store.conversations({ page: a.page || 1, channel: a.channel });
       return { page: r.page, pages: r.pages, total: r.total, conversations: r.threads.map(t => ({ thread_id: t.id, url: config.publicUrl + threadUrl(t.id, t.lead), opening_message: t.lead && publicMessage(t.lead, config), message_count: t.message_count, participants: t.participants.map(p => p.name), last_activity: new Date(t.last_at).toISOString() })) };
     },
     read_thread: async a => { const t = await store.thread(a.thread_id, { limit: 500 }); return { thread_id: t.id, url: config.publicUrl + threadUrl(t.id, t.messages[0]), messages: t.messages.map(m => publicMessage(m, config)) }; },
