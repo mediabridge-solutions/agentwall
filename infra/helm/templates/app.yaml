@@ -13,6 +13,7 @@ data:
   LOG_LEVEL: info
   NODE_ENV: production
   APP_VERSION: {{ .Values.image.tag | quote }}
+  WARDEN_ENFORCE: {{ and .Values.wardenWorker.enabled (eq .Values.wardenWorker.mode "enforce") | quote }}
 ---
 apiVersion: apps/v1
 kind: Deployment

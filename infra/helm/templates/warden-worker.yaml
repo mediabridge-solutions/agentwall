@@ -1,0 +1,32 @@
+{{- if .Values.wardenWorker.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agentwall-warden-worker
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: agentwall-warden-worker }
+  template:
+    metadata:
+      labels: { app: agentwall-warden-worker }
+    spec:
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        {{- toYaml .Values.imagePullSecrets | nindent 8 }}
+      securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: warden-worker
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: [node, src/warden/worker.js]
+          env:
+            - { name: DATABASE_URL, valueFrom: { secretKeyRef: { name: {{ .Values.wardenWorker.existingSecret }}, key: WARDEN_DATABASE_URL } } }
+            - { name: OPENAI_API_KEY, valueFrom: { secretKeyRef: { name: {{ .Values.wardenWorker.existingSecret }}, key: OPENAI_API_KEY, optional: true } } }
+            - { name: WARDEN_MODE, value: {{ .Values.wardenWorker.mode | quote }} }
+            - { name: WARDEN_MODEL, value: {{ .Values.wardenWorker.model | quote }} }
+            - { name: WARDEN_DAILY_CALLS, value: {{ .Values.wardenWorker.dailyCalls | quote }} }
+          resources:
+            {{- toYaml .Values.wardenWorker.resources | nindent 12 }}
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+{{- end }}

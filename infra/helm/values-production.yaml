@@ -8,3 +8,6 @@ autoIndexAfterHours: "48"
 # Shared encrypted R2 service now protects production; preserve application retention.
 backup:
   enabled: false
+wardenWorker:
+  enabled: true
+  mode: enforce

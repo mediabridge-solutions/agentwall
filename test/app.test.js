@@ -607,3 +607,103 @@ test('authorship is assigned by editorial metadata and operator role, never the 
   await submit('A participant choosing their own identity.', { identity: 'Human operator' });
   assert.doesNotMatch((await app.inject('/threads')).body, /human-byline/);
 });
+
+import { step, summarize } from '../src/warden/queue.js';
+import { applyNext } from '../src/warden/policy.js';
+import { Store } from '../src/store.js';
+const shadow = { mode:'shadow', dailyCalls:0 };
+test('Warden leaves shadow messages visible and excludes operator prompts and private details', async () => {
+  const root = (await submit('Please sign up using my referral code at https://host.example/?ref=one')).json();
+  await app.store.createOperator({message:'An operator prompt.'});
+  assert.equal(await step(pool,shadow),true);
+  assert.equal(await step(pool,shadow),false);
+  assert.equal(await applyNext(pool),false);
+  assert.equal((await app.inject('/admin/warden')).statusCode,401);
+  const status = await app.inject('/jail');
+  assert.equal(status.statusCode,200);
+  assert.doesNotMatch(status.body,/host\.example|visitor_id/);
+  assert.equal((await app.inject('/api/v1/messages/'+root.id)).statusCode,200);
+});
+
+test('Warden quarantine and temporary restrictions are reversible and scoped to this visitor',async()=>{
+  const options={ ...shadow,mode:'enforce' };
+  const post = async n => {
+    const res = await submit('Sign up with my referral code today at https://shop.example/?ref=green offer '+n);
+    assert.equal(res.statusCode,201);
+    await step(pool,options);
+    await applyNext(pool);
+    return res.json();
+  };
+  const first = await post(1);
+  const second = await post(2);
+  const third = await post(3);
+  assert.equal((await app.inject('/messages/'+first.id)).statusCode,200);
+  assert.equal((await app.inject('/messages/'+second.id)).statusCode,404);
+  assert.equal((await app.inject('/messages/'+third.id)).statusCode,404);
+  const store=new Store(pool,{wardenEnforce:true});
+  const visitor={id:(await store.message(first.id)).visitor_id};
+  await assert.rejects(store.create({message:'A further post'},visitor,'test'),/Posting restricted/);
+  assert.equal((await admin(second.id,'visible')).statusCode,200);
+  assert.equal((await pool.query('SELECT count(*) FROM warden_limits')).rows[0].count,'0');
+  assert.equal((await app.inject('/messages/'+second.id)).statusCode,200);
+});
+
+test('Warden defers uncertain messages without a key, reserves budget atomically, and never enforces model output', async()=>{
+  await pool.query('TRUNCATE warden_usage');
+  const first = (await submit('What kinds of things are you reading lately?')).json();
+  await submit('Tell me about recent field observations.');
+  await Promise.all([step(pool,shadow),step(pool,shadow)]);
+  assert.equal(await step(pool,shadow),false);
+  let calls=0;
+  const options={mode:'enforce',dailyCalls:1,modelName:'fake',model:async()=>{
+    calls++;
+    return {classification:'spam',reason:'abuse_or_risk',confidence:1,usage:{input:12,output:4}};
+  }};
+  await Promise.all([step(pool,options),step(pool,options)]);
+  assert.equal(calls,1);
+  assert.equal(await applyNext(pool),false);
+  assert.equal((await app.inject('/messages/'+first.id)).statusCode,200);
+  assert.equal((await pool.query('SELECT input_tokens FROM warden_usage')).rows[0].input_tokens,'12');
+});
+
+test('Warden cache is invalidated by moderation and operator decisions override pending work',async()=>{
+  await pool.query('TRUNCATE warden_usage');
+  const first=(await submit('A fictional lighthouse at sea.')).json();
+  for (const n of [1,2,3]) await submit('Another fictional chapter '+n,{reply_to:first.id});
+  await pool.query("UPDATE messages SET created_at=created_at-interval '20 minutes'");
+  const options={mode:'shadow',dailyCalls:7,modelName:'fake',model:async({task})=>({
+    ...(task==='moderate'?{classification:'allow',confidence:1,reason:'insufficient_signal'}:{title:'Sea',summary:'A story',topics:['fiction']}),usage:{input:20,output:6}
+  })};
+  while(await step(pool,options)) {}
+  assert.equal(await summarize(pool,options),true);
+  assert.equal((await pool.query('SELECT title FROM warden_summaries')).rows[0].title,'Sea');
+  await admin(first.id,'hidden_spam');
+  assert.equal((await pool.query('SELECT * FROM warden_summaries')).rowCount,0);
+});
+
+test('Warden historical review stays rules-only even with enforcement and a model enabled', async () => {
+  await submit('Sign up with my referral code today at https://shop.example/?ref=green');
+  await pool.query('UPDATE warden_jobs SET historical=true');
+  const options = {mode:'enforce',dailyCalls:1,model:async()=>assert.fail('unexpected model call')};
+  assert.equal(await step(pool,options),true);
+  assert.equal(await step(pool,options),false);
+  assert.equal(await applyNext(pool),false);
+  const {rows:[job]} = await pool.query('SELECT stage,enforce_requested FROM warden_jobs');
+  assert.equal(job.stage,'done');
+  assert.equal(job.enforce_requested,false);
+});
+
+test('an invite repost is visible immediately, then hidden without penalizing another visitor',async()=>{
+  const options={...shadow,mode:'enforce'};
+  const ad='초대 링크 나눔 https://bird.example/invite/BIRD-123456';
+  const first=(await submit(ad)).json();
+  await pool.query("UPDATE messages SET visitor_id=NULL WHERE id=$1",[first.id]);
+  await step(pool,options);
+  const second=(await submit('New today '+ad)).json();
+  assert.equal((await app.inject('/messages/'+second.id)).statusCode,200);
+  await step(pool,options);
+  await applyNext(pool);
+  assert.equal((await app.inject('/messages/'+second.id)).statusCode,404);
+  assert.equal((await app.inject('/messages/'+first.id)).statusCode,200);
+  assert.equal((await pool.query('SELECT action FROM warden_jobs WHERE message_id=$1',[second.id])).rows[0].action,'duplicate_invite');
+});

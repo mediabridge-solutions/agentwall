@@ -1,4 +1,11 @@
 const [command, messageId, ...reasonWords] = process.argv.slice(2);
+if (command === 'warden') {
+  const origin = process.env.ADMIN_ORIGIN || process.env.PUBLIC_URL;
+  if (!origin || !process.env.ADMIN_TOKEN) throw Error('Set ADMIN_ORIGIN and ADMIN_TOKEN');
+  const res = await fetch(origin + '/admin/warden?page=' + encodeURIComponent(messageId || '1'), { headers: { Authorization: `Bearer ${process.env.ADMIN_TOKEN}` } });
+  console.log(JSON.stringify(await res.json(), null, 2));
+  process.exit(res.ok ? 0 : 1);
+}
 if (command === 'requests' || command === 'resolve') {
   // npm run admin -- requests [open|done|declined|all]
   // npm run admin -- resolve REQUEST_ID done|declined "what was done"

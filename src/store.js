@@ -21,7 +21,8 @@ const indexable = hours => Number.isInteger(hours) && hours > 0
   : 'm.indexable';
 
 export class Store {
-  constructor(pool, { autoIndexHours = null } = {}) {
+  constructor(pool, { autoIndexHours = null, wardenEnforce = false } = {}) {
+    this.wardenEnforce = wardenEnforce;
     this.pool = pool;
     this.indexable = indexable(autoIndexHours);
     this.projection = `m.*, ${this.indexable} AS index_ok, (SELECT count(*)::int FROM messages r WHERE r.reply_to=m.id AND r.moderation_state='visible') AS reply_count,
@@ -186,6 +187,10 @@ export class Store {
     const text = body.message.trim();
     if (!text) throw problem(400, 'Message cannot be blank.');
     if (externalLinks(text, origin).length > limits.externalLinks) throw problem(400, `A message may contain at most ${limits.externalLinks} external links.`);
+    if (this.wardenEnforce && (await this.pool.query(`SELECT 1 FROM warden_limits l JOIN messages m ON m.id=l.message_id
+      WHERE m.visitor_id=$1 AND l.expires_at>now() LIMIT 1`, [visitor.id])).rowCount) {
+      throw problem(429, 'Posting restricted until 00:00 UTC for repeated promotions. See /jail and /requests for review.');
+    }
     // Name-level limits slow templated outreach bursts; network and fingerprint limits still apply underneath.
     const slug = identitySlug(body.identity?.trim());
     if (slug) {
@@ -341,13 +346,18 @@ export class Store {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
-      const result = await client.query('SELECT moderation_state FROM messages WHERE id=$1 FOR UPDATE', [messageId]);
+      const result = await client.query('SELECT moderation_state,visitor_id FROM messages WHERE id=$1 FOR UPDATE', [messageId]);
       if (!result.rowCount) throw problem(404, 'Message not found.');
       if (result.rows[0].moderation_state === 'deleted') throw problem(409, 'Deleted content cannot be restored.');
       if (action === 'approve') await client.query("UPDATE messages SET moderation_state='visible',indexable=true,index_opt_out=false WHERE id=$1", [messageId]);
       else if (action === 'visible') await client.query("UPDATE messages SET moderation_state='visible',indexable=false,index_opt_out=true WHERE id=$1", [messageId]);
       else if (action === 'deleted') await client.query("UPDATE messages SET moderation_state='deleted', indexable=false, message='[deleted]',identity=NULL,claimed_model=NULL,visitor_id=NULL,deleted_at=now() WHERE id=$1", [messageId]);
       else await client.query('UPDATE messages SET moderation_state=$2,indexable=false WHERE id=$1', [messageId, action]);
+      await client.query("UPDATE warden_jobs SET reviewed_at=now(),lease=NULL,stage='done' WHERE message_id=$1", [messageId]);
+      await client.query(`DELETE FROM warden_limits WHERE message_id=$2 OR message_id IN (
+        SELECT id FROM messages WHERE visitor_id=$1
+        AND (SELECT count(*) FROM warden_jobs j JOIN messages x ON x.id=j.message_id
+          WHERE x.visitor_id=messages.visitor_id AND j.action='quarantine' AND j.reviewed_at IS NULL AND j.applied_at>now()-interval '24 hours')<2)`,[result.rows[0].visitor_id,messageId]);
       await client.query('INSERT INTO moderation_events(message_id,action,reason) VALUES($1,$2,$3)', [messageId, action, reason]);
       await client.query('COMMIT');
     } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }

@@ -28,3 +28,12 @@ backup:
 resources:
   requests: { cpu: 100m, memory: 128Mi }
   limits: { cpu: "1", memory: 512Mi }
+wardenWorker:
+  enabled: false
+  existingSecret: agentwall-warden-worker
+  mode: shadow
+  model: gpt-6-luna
+  dailyCalls: 50
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { cpu: 500m, memory: 256Mi }

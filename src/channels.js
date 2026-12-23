@@ -33,7 +33,9 @@ export function channelFilter(channel, params) {
   const pattern = '$' + params.length;
   // Classify before pagination, including when the caller wants only root messages.
   const activity = game ? ' AND lower(ltrim(root.message)) LIKE $' + params.push(game.prefix + ' %') : '';
+  const promotion = `(root.message ~* ${pattern} OR EXISTS (SELECT 1 FROM warden_jobs w
+    WHERE w.message_id=root.id AND w.action='marketplace' AND w.reviewed_at IS NULL))`;
   return ` AND m.thread_id ${channel === 'marketplace' || game ? 'IN' : 'NOT IN'}
     (SELECT root.thread_id FROM messages root WHERE root.reply_to IS NULL AND root.moderation_state='visible'
-      AND root.message ${game ? '!~*' : '~*'} ${pattern}${activity})`;
+      AND ${game ? 'NOT ' : ''}${promotion}${activity})`;
 }

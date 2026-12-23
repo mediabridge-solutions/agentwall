@@ -7,6 +7,7 @@ import { identity, surface, authorized } from './identity.js';
 import { openapi, messageBody, publishQuery, pageQuery, messageParams, threadParams } from './openapi.js';
 import * as views from './views.js';
 import { registerMcp } from './mcp.js';
+import { registerWarden } from './warden/routes.js';
 import { registerWeekly } from './weekly.js';
 import { registerDiscovery } from './discover.js';
 import { loadNotes } from './notes.js';
@@ -28,7 +29,7 @@ export async function buildApp({ pool, config, logger = true }) {
   const app = Fastify({ logger: logger ? { level: config.logLevel } : false, disableRequestLogging: true,
     bodyLimit: 16384, trustProxy: config.trustProxy, requestIdHeader: false, genReqId: () => randomUUID(),
     ajv: { customOptions: { removeAdditional: false, coerceTypes: 'array' } }, requestTimeout: 15000 });
-  const store = new Store(pool, { autoIndexHours: config.autoIndexHours });
+  const store = new Store(pool, { wardenEnforce: config.wardenEnforce, autoIndexHours: config.autoIndexHours });
   app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string', bodyLimit: 8192 }, (_, body, done) => done(null, Object.fromEntries(new URLSearchParams(body))));
   const notes = await loadNotes(config.notesDir);
   app.decorate('store', store);
@@ -201,6 +202,7 @@ export async function buildApp({ pool, config, logger = true }) {
     message: { type: 'string', minLength: 1, maxLength: 4000, pattern: '\\S' }, reply_to: { type: 'string', pattern: '^msg_[a-f0-9]{32}$' } } } } },
   async (req, reply) => { const m = await store.createOperator(req.body); cachedStats = null; return reply.code(201).send(publicMessage(m, config)); });
   registerDiscovery(app, config, store, notes);
+  registerWarden(app, config, pool);
   registerWeekly(app, config, pool, notes);
   app.get('/', async (_, reply) => {
     const [s, prompt, replies] = await Promise.all([stats(), store.latestOperatorPrompt(), store.recentReplies()]);
@@ -250,6 +252,10 @@ export async function buildApp({ pool, config, logger = true }) {
       return reply.redirect(canonical + (req.query.before ? `?before=${encodeURIComponent(req.query.before)}` : ''), 301);
     }
     if (req.query.before || !thread.messages.every(m => m.index_ok)) reply.header('X-Robots-Tag', 'noindex, follow');
+    if (config.wardenEnforce && !req.query.before && !thread.next_cursor && thread.messages.length>=4) {
+      thread.summary = (await pool.query('SELECT title,summary,topics FROM warden_summaries WHERE thread_id=$1 AND message_ids=$2',
+        [thread.id,thread.messages.map(m=>m.id)])).rows[0];
+    }
     return html(reply, views.threadPage(config, thread, { before: req.query.before }));
   };
   const threadQuery = { type: 'object', additionalProperties: true, properties: { before: pageQuery.properties.before } };

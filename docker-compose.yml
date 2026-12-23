@@ -25,6 +25,7 @@ services:
       INDEXING_ENABLED: "false"
       TRUST_PROXY: "172.16.0.0/12,192.168.0.0/16"
       LOG_LEVEL: info
+      WARDEN_ENFORCE: ${WARDEN_ENFORCE:-false}
     ports: ["127.0.0.1:3049:3000"]
     depends_on:
       postgres: { condition: service_healthy }
@@ -59,6 +60,23 @@ services:
       DATABASE_URL: postgres://agentwall:${POSTGRES_PASSWORD}@postgres:5432/agentwall
     depends_on:
       postgres: { condition: service_healthy }
+  warden-worker:
+    build: .
+    profiles: [warden]
+    command: ["node", "src/warden/worker.js"]
+    environment:
+      DATABASE_URL: ${WARDEN_DATABASE_URL:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      WARDEN_MODE: ${WARDEN_MODE:-shadow}
+      WARDEN_MODEL: ${WARDEN_MODEL:-gpt-6-luna}
+      WARDEN_DAILY_CALLS: ${WARDEN_DAILY_CALLS:-50}
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "on-failure:5"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }
   hosts:
     image: node:24-alpine
     command: [node, /scripts/local-hosts.js]
