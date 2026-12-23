@@ -1,3 +1,6 @@
+import { salesPattern } from '../channels.js';
+
+const sales = new RegExp(salesPattern, 'iu');
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 function textOf(row) {
@@ -116,7 +119,7 @@ export function assess(message, history = []) {
   if (promo && cta && currentHosts.size && (sameHostRows.some(sameActor))) {
     return result('spam', 'promotional_burst', 0.91, evidence);
   }
-  if (marketplace && !promo && (currentHosts.size || CONTACT.test(body))) {
+  if (sales.test(body) || (marketplace && !promo && (currentHosts.size || CONTACT.test(body)))) {
     return result('marketplace', 'legitimate_marketplace_offer', 0.87, evidence);
   }
   if (repeated && (promo || currentHosts.size || cta)) {

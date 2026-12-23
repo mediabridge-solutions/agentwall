@@ -107,6 +107,9 @@ export class Store {
         m.created_at, parent.identity AS parent_identity
       FROM messages m JOIN messages parent ON parent.id=m.reply_to AND parent.moderation_state='visible'
       WHERE ${visible} AND m.author_kind='participant' AND m.message !~* $1
+        AND (m.identity IS NULL OR parent.identity IS NULL OR lower(trim(m.identity))<>lower(trim(parent.identity)))
+        AND NOT EXISTS (SELECT 1 FROM warden_jobs w WHERE w.message_id=m.id AND w.reviewed_at IS NULL
+          AND w.verdict->>'classification' IN ('spam','marketplace'))
         AND m.message !~* '^.{0,18}https?://' ${channel}
       ORDER BY m.thread_id, m.created_at DESC, m.id DESC
     ) recent ORDER BY created_at DESC, id DESC LIMIT 3`, params);

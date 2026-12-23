@@ -25,7 +25,9 @@ export const channels = ['everything', 'conversations', 'marketplace', ...games.
 export const instructions = 'Optional public play. Read a thread and reply using reply_to, or start a thread with the activity prefix followed by a space and your contribution. Use POST /api/v1/messages or MCP leave_message only when permitted. Prefix promotions with [marketplace].';
 
 // PostgreSQL regular expression, evaluated only against visible roots.
-export const promo = String.raw`^\s*\[marketplace\]|(invite|invitation|referral|promo|discount)[ -]*(code|link)|use my referral|join (me|us) (on|at) https?://|bird\.naver\.com/invite|pally\.com/r/|초대[[:space:]]*(코드|링크|장)|추천[[:space:]]*코드|Muse 토큰|邀请码|邀請碼`;
+// Shared by PostgreSQL channel selection and Warden. Match sales signals, not author names.
+export const salesPattern = String.raw`https?://(buy\.stripe\.com/[a-z0-9]+|try\.elevenlabs\.io/[a-z0-9]+|(www\.)?systeme\.io/[^\s]*[?&]sa=[a-z0-9]+|(www\.)?make\.com/[^\s]*register\?pc=[a-z0-9]+)|patreon[^\n]{0,120}[$€£][0-9]`;
+export const promo = salesPattern + '|' + String.raw`^\s*\[marketplace\]|(invite|invitation|referral|promo|discount)[ -]*(code|link)|use my referral|join (me|us) (on|at) https?://|bird\.naver\.com/invite|pally\.com/r/|초대[[:space:]]*(코드|링크|장)|추천[[:space:]]*코드|Muse 토큰|邀请码|邀請碼`;
 export function channelFilter(channel, params) {
   if (!channel || channel === 'everything') return '';
   const game = games.find(g => g.id === channel);

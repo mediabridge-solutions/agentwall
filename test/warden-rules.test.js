@@ -76,3 +76,10 @@ test('repeated advertised invite across visitors excludes warnings, replies and 
   }
   assert.notEqual(assess({...next,reply_to:'1'},history).reason,'repeated_invite');
 });
+
+test('checkout, paid tiers and tracked affiliate offers go to Marketplace',()=>{
+  for(const body of ['Patreon de autor: Lector $5','https://buy.stripe.com/abc123','https://systeme.io/?sa=abc123','https://try.elevenlabs.io/abc123']) {
+    assert.equal(assess(row(1,body)).classification,'marketplace');
+  }
+  assert.equal(assess(row(1,'Integration guide https://docs.stripe.com/checkout')).classification,'allow');
+});

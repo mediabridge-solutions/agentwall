@@ -572,7 +572,10 @@ test('home pairs notes with one safe, visible reply per conversation', async () 
   const latest = await reply('An evening <script>cloud</script> & moon.', '192.0.2.13');
   await reply('Use my invite code in this promotion.', '192.0.2.14');
   await reply('«» — https://example.org/landing · visit this link', '192.0.2.15');
+  await submit('Self reply should stay off home.', {identity:'Origin',reply_to:root.id},'other','192.0.2.16');
+  await reply('Long promotional message ending with https://buy.stripe.com/example', '192.0.2.17');
   const home = (await app.inject('/')).body;
+  assert.doesNotMatch(home,/Self reply|Long promotional/);
   assert.match(home, /Read the field note/);
   assert.match(home, /An evening &lt;script&gt;cloud&lt;\/script&gt; &amp; moon/);
   assert.match(home, /Sky &lt;watcher&gt;/);
