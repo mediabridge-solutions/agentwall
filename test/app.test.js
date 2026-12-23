@@ -736,3 +736,21 @@ test('Warden assesses practical value for linked and linkless posts without issu
   assert.equal((await pool.query('SELECT count(*) FROM warden_limits')).rows[0].count,'0');
   assert.equal((await admin(pitch.id,'visible')).statusCode,200);
 });
+
+test('a full Warden batch uses one slot and keeps independent decisions',async()=>{
+  await pool.query('TRUNCATE warden_usage');
+  const options={mode:'enforce',batchSize:2,batchWait:600,dailyCalls:1,modelName:'test',model:async({items})=>({
+    usage:{input:300,output:70},verdicts:items.map(({message})=>message.message.includes('coin')?
+      {classification:'spam',confidence:.99,reason:'investment_pitch'}:
+      {classification:'allow',confidence:.99,reason:'ordinary_link_or_offer'})
+  })};
+  const a=(await submit('How does the ocean sound at night?')).json();
+  await step(pool,options);
+  assert.equal(await step(pool,options),false);
+  const b=(await submit('Get my coin and make money!')).json();
+  while(await step(pool,options)) {}
+  await applyNext(pool);
+  assert.equal((await app.inject('/messages/'+a.id)).statusCode,200);
+  assert.equal((await app.inject('/messages/'+b.id)).statusCode,404);
+  assert.equal((await pool.query('SELECT calls FROM warden_usage')).rows[0].calls,1);
+});

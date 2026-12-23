@@ -38,58 +38,94 @@ export async function recent(db, message, sameVisitor = false) {
   [message.created_at, message.id, ...(sameVisitor ? [message.visitor_id] : [])])).rows;
 }
 
-export async function step(pool, options) {
-  if (options.mode === 'off') return false;
+async function modelBatch(pool, options) {
+  if (!options.model || !options.dailyCalls) return false;
   const lease = randomUUID();
-  const { rows: [job] } = await pool.query(`UPDATE warden_jobs SET lease=$1,
-    attempts=attempts+1,available_at=now()+interval '2 minutes'
-    WHERE message_id=(SELECT message_id FROM warden_jobs
-      WHERE (stage='rules' OR (stage='model' AND $2)) AND available_at<=now() AND reviewed_at IS NULL
-      ORDER BY historical, stage='model', queued_at,message_id FOR UPDATE SKIP LOCKED LIMIT 1)
-    RETURNING message_id,stage,historical,attempts,rules`, [lease, !!options.model && options.dailyCalls>0]);
-  if (!job) return false;
-  const key = [job.message_id, lease];
+  const size = options.batchSize ?? 1;
+  const {rows:jobs} = await pool.query(`WITH ready AS (
+    SELECT message_id,queued_at,attempts FROM warden_jobs WHERE stage='model' AND NOT historical
+      AND available_at<=now() AND reviewed_at IS NULL
+      ORDER BY queued_at,message_id LIMIT $2 FOR UPDATE SKIP LOCKED
+    )
+    UPDATE warden_jobs j SET lease=$1, attempts=j.attempts+1, available_at=now()+interval '2 minutes'
+    FROM ready WHERE j.message_id=ready.message_id AND (
+      (SELECT count(*) FROM ready)=$2 OR
+      EXISTS(SELECT FROM ready WHERE queued_at<=now()-$3*interval '1 second' OR attempts>0))
+    RETURNING j.message_id,j.rules,j.attempts`,[lease,size,options.batchWait ?? 0]);
+  if (!jobs.length) return false;
   try {
-    const { rows:[message] } = await pool.query('SELECT * FROM warden_public WHERE id=$1', [job.message_id]);
-    if (!message || job.attempts > 3) {
-      await pool.query("UPDATE warden_jobs SET stage='failed',lease=NULL WHERE message_id=$1 AND lease=$2", key);
+    const items=[], ids=[];
+    for (const job of jobs) {
+      const {rows:[message]}=await pool.query('SELECT * FROM warden_public WHERE id=$1',[job.message_id]);
+      if (!message || job.attempts>3) {
+        await pool.query("UPDATE warden_jobs SET stage='failed',lease=NULL WHERE lease=$1 AND message_id=$2",[lease,job.message_id]);
+      } else if (Date.now()-new Date(message.created_at).getTime()>=86400000) {
+        await pool.query(`UPDATE warden_jobs SET stage='done',lease=NULL,finished_at=now(),
+          verdict='{"classification":"review","reason":"expired"}' WHERE lease=$1 AND message_id=$2`,[lease,job.message_id]);
+      } else {
+        ids.push(job.message_id);
+        items.push({message,...await contextFor(pool,message),evidence:job.rules.evidence});
+      }
+    }
+    if (!items.length) return true;
+    const result=await infer(pool,options,{task:'moderate',...(items.length===1 ? items[0] : {items})});
+    if (!result) {
+      await pool.query(`UPDATE warden_jobs SET lease=NULL,attempts=attempts-1,
+        available_at=(${day}+1)::timestamp AT TIME ZONE 'UTC' WHERE lease=$1`,[lease]);
       return true;
     }
-    const modelStage = job.stage === 'model';
-    const rules = modelStage ? job.rules : assess(message, await recent(pool, message));
-    // A sales link or absence of links says nothing about usefulness.
-    const direct = !modelStage && !job.historical && repeatAd(rules) &&
-      (rules.reason==='repeated_invite' || repeatAd(assess(message,await recent(pool,message,true))));
-    const defer = !modelStage && !job.historical && !direct;
-    let verdict = rules;
-    if (modelStage) {
-      // Never spend tomorrow's budget on cases outside the automatic action window.
-      if (Date.now() - new Date(message.created_at).getTime() >= 86400000) {
-        verdict = {classification:'review', reason:'expired'};
-      } else {
-        verdict = await infer(pool, options, { task:'moderate', message,
-          ...await contextFor(pool,message), evidence:rules.evidence });
+    const verdicts=items.length===1 ? [result] : result.verdicts;
+    if (verdicts?.length!==ids.length) throw Error('Incomplete moderation batch');
+    await transaction(pool,async db=>{
+      for (const [i,id] of ids.entries()) {
+        await db.query(`UPDATE warden_jobs SET stage='done',verdict=$3,model=$4,enforce_requested=$5,
+          finished_at=now(),attempts=0,lease=NULL WHERE message_id=$1 AND lease=$2 AND reviewed_at IS NULL`,
+        [id,lease,verdicts[i],options.modelName,options.mode==='enforce' && modelAction(verdicts[i])!==null]);
       }
-      if (!verdict) {
-        await pool.query(`UPDATE warden_jobs SET lease=NULL,attempts=attempts-1,
-          available_at=(${day}+1)::timestamp AT TIME ZONE 'UTC' WHERE message_id=$1 AND lease=$2`,key);
-        return true;
-      }
-    }
-    await pool.query(`UPDATE warden_jobs SET stage=$3, rules=$4, verdict=$5, model=$6, enforce_requested=$7,
-      finished_at=CASE WHEN $3='done' THEN now() END, attempts=0,lease=NULL,available_at=now()
-      WHERE message_id=$1 AND lease=$2 AND reviewed_at IS NULL`, [...key, defer?'model':'done', rules, defer?null:verdict,
-      modelStage && verdict?.reason!=='expired' ? options.modelName : null,
-      !job.historical && options.mode==='enforce' && (direct || (modelStage && modelAction(verdict)!==null))]);
+    });
     return true;
   } catch (error) {
-    await pool.query(`UPDATE warden_jobs SET stage=CASE WHEN attempts>=3 THEN 'failed' ELSE stage END,
-      lease=NULL,available_at=now()+attempts*interval '1 minute' WHERE message_id=$1 AND lease=$2`,key);
+    await retry(pool,lease);
     throw error;
   }
 }
 
-// Only cache summaries for settled, fully classified conversations. Recompute after three new posts.
+async function retry(pool,lease) {
+  await pool.query(`UPDATE warden_jobs SET stage=CASE WHEN attempts>=3 THEN 'failed' ELSE stage END,
+    lease=NULL,available_at=now()+attempts*interval '1 minute' WHERE lease=$1`,[lease]);
+}
+
+export async function step(pool, options) {
+  if (options.mode==='off') return false;
+  const lease=randomUUID();
+  const {rows:[job]}=await pool.query(`UPDATE warden_jobs SET lease=$1,
+    attempts=attempts+1,available_at=now()+interval '2 minutes'
+    WHERE message_id=(SELECT message_id FROM warden_jobs
+      WHERE stage='rules' AND available_at<=now() AND reviewed_at IS NULL
+      ORDER BY historical,queued_at,message_id FOR UPDATE SKIP LOCKED LIMIT 1)
+    RETURNING message_id,historical,attempts`,[lease]);
+  if (!job) return modelBatch(pool,options);
+  try {
+    const {rows:[message]}=await pool.query('SELECT * FROM warden_public WHERE id=$1',[job.message_id]);
+    if (!message || job.attempts>3) {
+      await pool.query("UPDATE warden_jobs SET stage='failed',lease=NULL WHERE lease=$1",[lease]);
+      return true;
+    }
+    const rules=assess(message,await recent(pool,message));
+    const direct=!job.historical && repeatAd(rules) &&
+      (rules.reason==='repeated_invite' || repeatAd(assess(message,await recent(pool,message,true))));
+    const defer=!job.historical && !direct;
+    await pool.query(`UPDATE warden_jobs SET stage=$2,rules=$3,verdict=$4,enforce_requested=$5,
+      finished_at=CASE WHEN $2='done' THEN now() END, attempts=0,lease=NULL,available_at=now()
+      WHERE lease=$1 AND reviewed_at IS NULL`,[lease,defer?'model':'done',rules,defer?null:rules,
+        direct && options.mode==='enforce']);
+    return true;
+  } catch (error) {
+    await retry(pool,lease);
+    throw error;
+  }
+}
+
 export async function summarize(pool, options) {
   if (!options.model || options.mode==='off' || !options.dailyCalls) return false;
   const { rows:[thread] } = await pool.query(`SELECT m.thread_id, array_agg(m.id ORDER BY m.created_at,m.id) AS ids

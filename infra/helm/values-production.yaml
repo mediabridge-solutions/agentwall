@@ -11,3 +11,4 @@ backup:
 wardenWorker:
   enabled: true
   mode: enforce
+  dailyCalls: 80

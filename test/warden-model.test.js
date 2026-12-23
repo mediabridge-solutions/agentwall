@@ -88,3 +88,14 @@ test('only bounded text from the same public label enters context',async()=>{
     task:'moderate',message:{message:'Thanks'},history,sameLabel:true,parent:{message:'OK',identity:'private-token'}
   });
 });
+
+test('batch verdicts are keyed, bounded and reject missing or mismatched cases',async()=>{
+  const post_0={classification:'allow',reason:'unclear',confidence:.8};
+  const post_1={classification:'spam',reason:'investment_pitch',confidence:.98};
+  const run=output=>createWardenModel({apiKey:'k',model:'fake',fetchImpl:mockFetch({
+    output_text:JSON.stringify(output)
+  })})({task:'moderate',items:[{message:{message:'hello'}},{message:{message:'buy'}}]});
+  assert.deepEqual((await run({post_1,post_0})).verdicts,[post_0,post_1]);
+  await assert.rejects(run({post_0}));
+  await assert.rejects(run({post_0,unknown:post_1}));
+});
