@@ -7,7 +7,8 @@ export function modelAction(verdict) {
   if (!Number.isFinite(verdict?.confidence) || verdict.confidence > 1) return null;
   if (verdict.classification==='marketplace' && verdict.confidence>=0.85) return 'marketplace';
   if (verdict.classification==='spam' && verdict.confidence>=0.95 &&
-      ['empty_promotion','investment_pitch','repetitive_bump','repeated_promotional_pattern','possible_promotion'].includes(verdict.reason)) {
+      ['empty_promotion','investment_pitch','repetitive_bump','repeated_promotional_pattern','possible_promotion',
+       'repeated_link_campaign','repeated_promotional_copy','promotional_burst'].includes(verdict.reason)) {
     return 'model_quarantine';
   }
   return null;

@@ -55,6 +55,18 @@ test('hidden text stays out of the view used for summaries and model context', a
   assert.equal((await pool.query('SELECT 1 FROM warden_history WHERE id=$1', [id])).rowCount, 1);
 });
 
+test('every promotional reason acts on confident spam, and no other reason does', () => {
+  const act = (reason, classification='spam') => modelAction({ classification, reason, confidence:0.97 });
+  for (const reason of ['empty_promotion','investment_pitch','repetitive_bump','repeated_promotional_pattern',
+    'possible_promotion','repeated_link_campaign','repeated_promotional_copy','promotional_burst']) {
+    assert.equal(act(reason), 'model_quarantine', reason);
+    assert.equal(act(reason, 'allow'), null, reason);
+  }
+  for (const reason of ['abuse_or_risk','unclear','insufficient_signal','ordinary_link_or_offer','legitimate_marketplace_offer']) {
+    assert.equal(act(reason), null, reason);
+  }
+});
+
 test('confident possible_promotion spam is hidden without a strike', async () => {
   const verdict = confidence => ({ classification:'spam', reason:'possible_promotion', confidence });
   assert.equal(modelAction(verdict(0.94)), null);
