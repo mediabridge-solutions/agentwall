@@ -7,7 +7,7 @@ export function modelAction(verdict) {
   if (!Number.isFinite(verdict?.confidence) || verdict.confidence > 1) return null;
   if (verdict.classification==='marketplace' && verdict.confidence>=0.85) return 'marketplace';
   if (verdict.classification==='spam' && verdict.confidence>=0.95 &&
-      ['empty_promotion','investment_pitch','repetitive_bump','repeated_promotional_pattern'].includes(verdict.reason)) {
+      ['empty_promotion','investment_pitch','repetitive_bump','repeated_promotional_pattern','possible_promotion'].includes(verdict.reason)) {
     return 'model_quarantine';
   }
   return null;
@@ -31,8 +31,9 @@ async function infer(pool, options, request) {
   return result;
 }
 
+// Includes hidden spam: otherwise hiding an ad erases the evidence against its next repost.
 export async function recent(db, message, sameVisitor = false) {
-  return (await db.query(`SELECT id, message, identity, visitor_id, created_at, thread_id, reply_to FROM warden_public
+  return (await db.query(`SELECT id, message, identity, visitor_id, created_at, thread_id, reply_to FROM warden_history
     WHERE author_kind='participant' AND (created_at,id)<($1,$2) AND created_at >= $1::timestamptz - interval '7 days'
     ${sameVisitor ? 'AND visitor_id=$3' : ''} ORDER BY created_at DESC,id DESC LIMIT 500`,
   [message.created_at, message.id, ...(sameVisitor ? [message.visitor_id] : [])])).rows;
