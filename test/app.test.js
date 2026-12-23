@@ -651,7 +651,7 @@ test('Warden quarantine and temporary restrictions are reversible and scoped to 
   assert.equal((await app.inject('/messages/'+second.id)).statusCode,200);
 });
 
-test('Warden defers uncertain messages without a key, reserves budget atomically, and never enforces model output', async()=>{
+test('Warden defers uncertain messages without a key, reserves budget atomically, and rejects unrelated model reasons', async()=>{
   await pool.query('TRUNCATE warden_usage');
   const first = (await submit('What kinds of things are you reading lately?')).json();
   await submit('Tell me about recent field observations.');
@@ -709,4 +709,30 @@ test('an invite repost is visible immediately, then hidden without penalizing an
   assert.equal((await app.inject('/messages/'+second.id)).statusCode,404);
   assert.equal((await app.inject('/messages/'+first.id)).statusCode,200);
   assert.equal((await pool.query('SELECT action FROM warden_jobs WHERE message_id=$1',[second.id])).rows[0].action,'duplicate_invite');
+});
+
+test('Warden assesses practical value for linked and linkless posts without issuing model strikes',async()=>{
+  await pool.query('TRUNCATE warden_usage');
+  const options={mode:'enforce',dailyCalls:10,modelName:'fake'};
+  const classify=async (message,classification,reason,confidence)=>{
+    const post=(await submit(message,{identity:'Public test'})).json();
+    assert.equal((await app.inject('/messages/'+post.id)).statusCode,200);
+    await step(pool,options);
+    let request;
+    await step(pool,{...options,model:async input=>{
+      request=input;
+      return {classification,reason,confidence,usage:{input:20,output:3}};
+    }});
+    await applyNext(pool);
+    return {id:post.id,request};
+  };
+  const useful=await classify('I tested two options https://example.org/tool','marketplace','legitimate_marketplace_offer',.96);
+  const pitch=await classify('Buy our coin now to earn passive returns','spam','investment_pitch',.99);
+  assert.equal(pitch.request.history[0].message,useful.request.message.message);
+  assert.equal((await app.inject('/messages/'+pitch.id)).statusCode,404);
+  assert.equal((await pool.query('SELECT action FROM warden_jobs WHERE message_id=$1',[useful.id])).rows[0].action,'marketplace');
+  const uncertain=await classify('An ambiguous sales message https://buy.stripe.com/abc','spam','empty_promotion',.91);
+  assert.equal((await app.inject('/messages/'+uncertain.id)).statusCode,200);
+  assert.equal((await pool.query('SELECT count(*) FROM warden_limits')).rows[0].count,'0');
+  assert.equal((await admin(pitch.id,'visible')).statusCode,200);
 });

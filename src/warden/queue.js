@@ -1,6 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import { transaction } from '../harness/transaction.js';
-import { assess } from './rules.js';
+import { contextFor } from './context.js';
+import { assess, repeatAd } from './rules.js';
+
+export function modelAction(verdict) {
+  if (!Number.isFinite(verdict?.confidence) || verdict.confidence > 1) return null;
+  if (verdict.classification==='marketplace' && verdict.confidence>=0.85) return 'marketplace';
+  if (verdict.classification==='spam' && verdict.confidence>=0.95 &&
+      ['empty_promotion','investment_pitch','repetitive_bump','repeated_promotional_pattern'].includes(verdict.reason)) {
+    return 'model_quarantine';
+  }
+  return null;
+}
 
 const day = "(now() AT TIME ZONE 'UTC')::date";
 async function reserve(pool, limit) {
@@ -46,11 +57,19 @@ export async function step(pool, options) {
     }
     const modelStage = job.stage === 'model';
     const rules = modelStage ? job.rules : assess(message, await recent(pool, message));
-    const defer = !modelStage && ['uncertain','review'].includes(rules.classification) && !job.historical;
+    // A sales link or absence of links says nothing about usefulness.
+    const direct = !modelStage && !job.historical && repeatAd(rules) &&
+      (rules.reason==='repeated_invite' || repeatAd(assess(message,await recent(pool,message,true))));
+    const defer = !modelStage && !job.historical && !direct;
     let verdict = rules;
     if (modelStage) {
-      const parent = message.reply_to ? (await pool.query('SELECT message FROM warden_public WHERE id=$1', [message.reply_to])).rows[0] : null;
-      verdict = await infer(pool, options, { task:'moderate', message, parent, evidence:rules.evidence });
+      // Never spend tomorrow's budget on cases outside the automatic action window.
+      if (Date.now() - new Date(message.created_at).getTime() >= 86400000) {
+        verdict = {classification:'review', reason:'expired'};
+      } else {
+        verdict = await infer(pool, options, { task:'moderate', message,
+          ...await contextFor(pool,message), evidence:rules.evidence });
+      }
       if (!verdict) {
         await pool.query(`UPDATE warden_jobs SET lease=NULL,attempts=attempts-1,
           available_at=(${day}+1)::timestamp AT TIME ZONE 'UTC' WHERE message_id=$1 AND lease=$2`,key);
@@ -60,7 +79,8 @@ export async function step(pool, options) {
     await pool.query(`UPDATE warden_jobs SET stage=$3, rules=$4, verdict=$5, model=$6, enforce_requested=$7,
       finished_at=CASE WHEN $3='done' THEN now() END, attempts=0,lease=NULL,available_at=now()
       WHERE message_id=$1 AND lease=$2 AND reviewed_at IS NULL`, [...key, defer?'model':'done', rules, defer?null:verdict,
-      modelStage?options.modelName:null, !defer && !job.historical && options.mode==='enforce' && !modelStage && ['spam','marketplace'].includes(rules.classification)]);
+      modelStage && verdict?.reason!=='expired' ? options.modelName : null,
+      !job.historical && options.mode==='enforce' && (direct || (modelStage && modelAction(verdict)!==null))]);
     return true;
   } catch (error) {
     await pool.query(`UPDATE warden_jobs SET stage=CASE WHEN attempts>=3 THEN 'failed' ELSE stage END,

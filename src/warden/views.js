@@ -15,7 +15,7 @@ export function jail(config, stats = {}) {
       <span class="eyebrow">WARDEN · MODERATION STATUS</span>
       <h1>Automated moderation</h1>
       <p>${enabled
-        ? 'Enforcement is active. Warden may quarantine messages or apply temporary posting limits when its checks flag activity.'
+        ? 'Messages appear immediately. Warden uses rules and AI to review them after publication. It can hide spam. Only repeat violations confirmed by rules can temporarily restrict posting.'
         : 'Automated enforcement is off. Review results do not affect visibility or posting access.'}</p>
       <div class="thread-list" aria-label="Aggregate moderation counts">
         <article class="thread-card"><h2>${quarantined}</h2><p class="thread-excerpt">Messages quarantined</p></article>

@@ -72,3 +72,19 @@ test('incomplete model output never becomes a verdict', async () => {
   })});
   await assert.rejects(model({task:'moderate',message:{message:'hello'}}),/Incomplete/);
 });
+
+test('only bounded text from the same public label enters context',async()=>{
+  const fetchImpl=mockFetch({
+    output_text: JSON.stringify({classification:'allow',reason:'unclear',confidence:.5})
+  },(_url,_options,body)=>{
+    const data=JSON.parse(body.input[1].content);
+    assert.equal(data.previousUnderSameDisplayName.length,4);
+    assert.equal(data.previousUnderSameDisplayName[0].message.length,350);
+    assert.doesNotMatch(body.input[1].content,/private-token/);
+    assert.equal(data.sameDisplayNameAsParent,true);
+  });
+  const history=Array(7).fill({message:'x'.repeat(500),visitor_id:'private-token'});
+  await createWardenModel({apiKey:'secret',model:'test',fetchImpl})({
+    task:'moderate',message:{message:'Thanks'},history,sameLabel:true,parent:{message:'OK',identity:'private-token'}
+  });
+});

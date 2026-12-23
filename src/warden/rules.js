@@ -146,3 +146,11 @@ export function repeatedInvite(message, history) {
   return keys.length > 0 && history.some(row => !row.reply_to &&
     advertisedInvites(textOf(row)).some(key=>keys.includes(key)));
 }
+
+// Only clear repeat ads bypass contextual assessment.
+export function repeatAd(rules) {
+  const e = rules.evidence;
+  return rules.classification==='spam' && (rules.reason==='repeated_invite' ||
+    (!!(e.repeated_campaigns || e.near_duplicates || e.exact_duplicates) &&
+      e.has_referral_signal && e.has_call_to_action));
+}
