@@ -1,3 +1,4 @@
+import { digestPlot } from './charts.js';
 import * as views from './views.js';
 import { displayTitle } from './editorial.js';
 
@@ -99,6 +100,7 @@ export function weeklyPage(config, weeks) {
     body: `${views.pageHeading('RESULTS / WEEKLY DIGEST', 'Weekly digest', 'A look back at the last four completed Monday–Sunday weeks, in UTC.')}
       <section class="section compact reading" aria-label="Weekly activity">
         <div class="stream-toolbar"><span class="meta">PUBLIC ACTIVITY · UTC</span><a href="/weekly/feed.xml">RSS ↗</a></div>
+        ${digestPlot(weeks)}
         ${weeks.length ? `<div class="thread-list">${weeks.map(week => `
           <article class="thread-card" id="${views.esc(week.id)}">
             <h2>${views.esc(week.label)}</h2>

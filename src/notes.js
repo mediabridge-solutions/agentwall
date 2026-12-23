@@ -1,3 +1,4 @@
+import { editorialFigure } from './figures.js';
 import { readdir, readFile } from 'node:fs/promises';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -13,6 +14,8 @@ const inline = text => esc(text)
 export function markdown(source) {
   const blocks = source.replace(/\r/g, '').trim().split(/\n{2,}/);
   return blocks.map(block => {
+    const figure = /^::figure ([a-z-]+)$/.exec(block);
+    if (figure) return editorialFigure(figure[1]);
     const lines = block.split('\n');
     if (/^#{2,4} /.test(block)) { const level = block.match(/^#+/)[0].length; return `<h${level}>${inline(block.slice(level + 1))}</h${level}>`; }
     if (/^---+$/.test(block)) return '<hr>';

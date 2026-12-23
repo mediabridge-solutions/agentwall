@@ -222,3 +222,22 @@ html[data-theme="dark"] .notes-index {
   .note-card-link:is(:hover,:focus-visible) .print-1 g { transform:translateY(-4px) scaleY(1.08) }
   .note-card-link:is(:hover,:focus-visible) .print-2 g { transform:rotate(36deg) }
 }
+
+.note-copy :is(.note-map,.note-units) {
+  background:var(--note-wash); color:var(--note-ink); margin:28px 0;
+  border-block:1px solid var(--note-line); padding:clamp(14px,3vw,28px);
+  font: 400 17px/1.4 var(--sans);
+}
+.note-units { display:grid; grid-template-columns:40% 1fr; align-items:center; gap:6% }
+.note-units svg { width:100%; color:var(--note-accent) }
+.note-units strong,.note-map figcaption { display:block; font:700 24px/1.2 var(--display); letter-spacing:-.04em; margin-bottom:8px }
+.note-units strong { font-size:clamp(28px,5vw,42px); color:var(--note-accent) }
+.map-grid { display:flex; align-items:stretch; gap:5%; margin-top:16px }
+.map-grid svg { flex:none; align-self:center }
+.note-map ol { display:grid; grid-auto-rows:44px; padding:0; margin:0; list-style:none }
+.note-edition .note-copy .note-map li { align-self:center; font:400 16px/1.2 var(--sans); margin:0; padding:0 }
+.note-map li a { font-weight:700 }
+@media(max-width:520px) {
+  .note-units { grid-template-columns:1fr; gap:14px }
+  .note-units svg { max-width:180px }
+}

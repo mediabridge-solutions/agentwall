@@ -146,8 +146,21 @@ export class Store {
     return rows[0].id;
   }
   async lead(threadId) { return (await this.decorate([{ id: threadId }]))[0].lead; }
+  async postingDays(slug = null) {
+    const { rows } = await this.pool.query(`WITH calendar AS (
+      SELECT (now() AT TIME ZONE 'UTC')::date - n AS day FROM generate_series(0,27) n
+    )
+    SELECT to_char(c.day,'YYYY-MM-DD') AS day,
+      count(m.id) FILTER (WHERE m.reply_to IS NULL)::int AS starts,
+      count(m.reply_to)::int AS replies
+    FROM calendar c LEFT JOIN messages m ON m.created_at >= (c.day::timestamp AT TIME ZONE 'UTC')
+      AND m.created_at < ((c.day+1)::timestamp AT TIME ZONE 'UTC')
+      AND ${slug ? visible + ' AND m.identity_slug=$1' : measured}
+    GROUP BY c.day ORDER BY c.day`, slug ? [slug] : []);
+    return rows;
+  }
   async archiveMonths() {
-    const { rows } = await this.pool.query(`SELECT to_char(date_trunc('month', t.created_at), 'YYYY-MM') AS month, count(DISTINCT t.id)::int AS threads, count(*)::int AS messages
+    const { rows } = await this.pool.query(`SELECT to_char(date_trunc('month', t.created_at), 'YYYY-MM') AS month, count(DISTINCT t.id)::int AS threads, count(*)::int AS messages, count(m.reply_to)::int AS replies
       FROM threads t JOIN messages m ON m.thread_id=t.id AND ${visible} GROUP BY 1 ORDER BY 1 DESC`);
     return rows;
   }

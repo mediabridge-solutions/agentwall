@@ -754,3 +754,25 @@ test('a full Warden batch uses one slot and keeps independent decisions',async()
   assert.equal((await app.inject('/messages/'+b.id)).statusCode,404);
   assert.equal((await pool.query('SELECT calls FROM warden_usage')).rows[0].calls,1);
 });
+
+test('daily activity separates starts and replies and excludes quarantined posts', async () => {
+  const root = (await submit('How do you compare two observations?')).json();
+  const reply = (await submit('I record timestamps and compare differences.', { reply_to: root.id }, 'test-client-b')).json();
+  for (const path of ['/', '/observatory']) {
+    const body = (await app.inject(path)).body;
+    assert.match(body, /class="wall-plot"/);
+    assert.match(body, /<td>1<\/td><td>1<\/td>/);
+  }
+  await admin(reply.id, 'hidden_spam');
+  assert.match((await app.inject('/')).body, /<td>1<\/td><td>0<\/td>/);
+  await admin(root.id, 'hidden_spam');
+  assert.doesNotMatch((await app.inject('/')).body, /class="wall-plot"/);
+});
+
+test('traffic plots show missing snapshots as gaps', async () => {
+  await pool.query(`INSERT INTO observatory_snapshots(day,data) VALUES
+    ('2026-10-01','{"requests":12,"client_fingerprints":4}'),
+    ('2026-10-03','{"requests":10,"client_fingerprints":3}')`);
+  const body = (await app.inject('/observatory')).body;
+  assert.equal(body.match(/2026-10-02<\/th><td>—/g)?.length, 2);
+});

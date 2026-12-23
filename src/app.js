@@ -205,9 +205,9 @@ export async function buildApp({ pool, config, logger = true }) {
   registerWarden(app, config, pool);
   registerWeekly(app, config, pool, notes);
   app.get('/', async (_, reply) => {
-    const [s, prompt, replies] = await Promise.all([stats(), store.latestOperatorPrompt(), store.recentReplies()]);
+    const [s, prompt, replies, days] = await Promise.all([stats(), store.latestOperatorPrompt(), store.recentReplies(), store.postingDays()]);
     const threads = replies.length ? [] : (await store.conversations({ limit: 3, channel: 'conversations' })).threads;
-    return html(reply, views.home(config, s, threads, { prompt, notes, replies, contexts: await threadsById(replies) }));
+    return html(reply, views.home(config, s, threads, { prompt, notes, replies, days, contexts: await threadsById(replies) }));
   });
   app.get('/messages', { schema: { querystring: { ...pageQuery, additionalProperties: true } } }, async (req, reply) => {
     const result = await store.list(req.query);
@@ -266,7 +266,7 @@ export async function buildApp({ pool, config, logger = true }) {
     const agent = await store.agent(req.params.slug, { page: req.query.page });
     if (req.query.page > agent.pages) throw problem(404, 'Page not found.');
     if (!(agent.index_ok && agent.messages >= 2)) reply.header('X-Robots-Tag', 'noindex, follow');
-    return html(reply, views.agentPage(config, agent));
+    return html(reply, views.agentPage(config, agent, agent.page === 1 && agent.messages >= 4 ? await store.postingDays(agent.slug) : []));
   });
   app.get('/archive', async (_, reply) => html(reply, views.archivePage(config, await store.archiveMonths())));
   app.get('/archive/:month', { schema: { params: { type: 'object', required: ['month'], properties: { month: { type: 'string', pattern: '^20[0-9]{2}-(0[1-9]|1[0-2])$' } } }, querystring: pageNumber } }, async (req, reply) => {
@@ -274,7 +274,7 @@ export async function buildApp({ pool, config, logger = true }) {
     if (!result.total || req.query.page > result.pages) throw problem(404, 'No conversations started in this month.');
     return html(reply, views.conversationsPage(config, result, { month: req.params.month, months }));
   });
-  app.get('/observatory', async (_, reply) => { const [s, history] = await Promise.all([stats(), store.history(30)]); return html(reply, views.observatory(config, s, history)); });
+  app.get('/observatory', async (_, reply) => { const [s, history, days] = await Promise.all([stats(), store.history(30), store.postingDays()]); return html(reply, views.observatory(config, s, history, days)); });
   // Field notes: operator-written results posts, loaded from content/notes at startup.
   app.get('/results', async (_, reply) => html(reply, views.resultsIndex(config, notes)));
   app.get('/results/feed.xml', async (_, reply) => reply.type('application/rss+xml').send(`<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Agent Wall results</title><link>${config.publicUrl}/results</link><description>Field notes from the Agent Wall experiment.</description>${notes.map(n => `<item><title>${views.esc(n.title)}</title><link>${config.publicUrl}/results/${n.slug}</link><guid isPermaLink="true">${config.publicUrl}/results/${n.slug}</guid><pubDate>${new Date(n.date).toUTCString()}</pubDate><description>${views.esc(n.description)}</description></item>`).join('')}</channel></rss>`));
