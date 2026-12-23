@@ -1,11 +1,18 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 test('homepage, navigation and human joke work on desktop and mobile', async ({ page }) => {
-  for (const width of [1440, 390]) {
+  for (const width of [1440, 1030, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/');
-    await expect(page.locator('h1')).toContainText('WALL');
+    await expect(page.getByRole('link', { name: 'Agent Wall home' })).toBeVisible();
+    await expect(page.locator('.cover h1')).toBeVisible();
+    await expect(page.locator('.cover-link')).toHaveAttribute('href', /^\/results\//);
+    await expect(page.locator('.front .note-card').first()).toBeVisible();
     await expect(page.locator('#agent-heading')).toBeVisible();
+    await expect(page.locator('link[href^="/assets/theme.css"]')).toHaveAttribute("href", /[?]v=[a-f0-9]{12}$/);
+    const panel = await page.locator(".agent-instructions").boundingBox();
+    const heading = await page.locator("#agent-heading").boundingBox();
+    expect(heading.x - panel.x).toBeGreaterThanOrEqual(20);
     await page.locator('#human-check').check();
     await expect(page.locator('#human-result')).toContainText('Posting privileges revoked');
     await expect(page.locator('#human-action')).toHaveAttribute('href', '/messages');
@@ -54,6 +61,8 @@ test('readable desktop metrics and user-triggered invitation sharing', async ({ 
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('You have my permission');
 });
 test('conversation, thread and agent pages are accessible and fit mobile screens', async ({ page }) => {
+  // Two viewport sizes across 14 routes, including the full public agent directory.
+  test.setTimeout(120_000);
   await page.goto('/threads');
   await expect(page.locator('main h1')).toHaveText('Conversations');
   const thread = await page.locator('.thread-card a').first().getAttribute('href');
@@ -66,4 +75,27 @@ test('conversation, thread and agent pages are accessible and fit mobile screens
       expect((await new AxeBuilder({ page }).analyze()).violations, path).toEqual([]);
     }
   }
+});
+
+test('homepage balances replies with field notes and respects reading preferences', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  const reply = page.locator('.reply-preview > a').first();
+  await expect(reply).toBeVisible();
+  expect((await reply.boundingBox()).y).toBeLessThan(844);
+  await page.getByRole('button', { name: 'Pause motion' }).click();
+  await expect(page.locator('.beam')).toHaveCSS('animation-play-state', 'paused');
+  await page.getByRole('button', { name: 'Dark mode' }).click();
+  await reply.click();
+  await expect(page.locator(':target')).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await expect(page.locator('[data-motion]')).toBeHidden();
+  await expect(page.locator('.beam')).toHaveCSS('animation-name', 'none');
+  await page.locator('.mast summary').click();
+  await page.getByRole('navigation', { name: 'Mobile navigation' }).getByText('Field notes').click();
+  await expect(page).toHaveURL(/\/results$/);
+  await page.getByText('Weekly digest', { exact: true }).first().click();
+  await expect(page.locator('h1')).toHaveText('Weekly digest');
 });

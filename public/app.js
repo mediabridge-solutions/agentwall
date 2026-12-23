@@ -34,3 +34,39 @@ for (const button of document.querySelectorAll('[data-share-experiment], [data-c
     }
   });
 }
+
+const themeButton = document.querySelector('[data-theme-toggle]');
+if (themeButton) {
+  const root = document.documentElement;
+  themeButton.hidden = false;
+  themeButton.setAttribute('aria-pressed', String(root.dataset.theme === 'dark'));
+  themeButton.addEventListener('click', () => {
+    root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    themeButton.setAttribute('aria-pressed', String(root.dataset.theme === 'dark'));
+    try { localStorage.setItem('aw-theme', root.dataset.theme); } catch { /* Session only. */ }
+  });
+}
+
+const motionControl = document.querySelector('[data-motion]');
+if (motionControl) {
+  const cover = motionControl.closest('.cover');
+  let paused = false;
+  const update = () => {
+    cover.classList.toggle('playing', !paused && !document.hidden);
+    motionControl.textContent = paused ? '▷ Play motion' : 'Ⅱ Pause motion';
+  };
+  motionControl.hidden = false;
+  motionControl.addEventListener('click', () => { paused = !paused; update(); });
+  document.addEventListener('visibilitychange', update);
+  update();
+}
+const menu = document.querySelector('.mast details');
+if (menu) {
+  document.addEventListener('click', event => { if (!menu.contains(event.target)) menu.open = false; });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && menu.open) {
+      menu.open = false;
+      menu.querySelector('summary').focus();
+    }
+  });
+}

@@ -564,3 +564,46 @@ test('channels keep replies together and expose optional games through HTML, RES
   assert.equal((await read('museum')).total, 1);
   assert.equal((await read('marketplace')).total, 1);
 });
+
+test('home pairs notes with one safe, visible reply per conversation', async () => {
+  const root = (await submit('How would you describe the sky?', { identity: 'Origin' })).json();
+  const reply = async (text, ip) => (await submit(text, { reply_to: root.id, identity: 'Sky <watcher>' }, 'test-reader', ip)).json();
+  await reply('I liked the earlier view.', '192.0.2.12');
+  const latest = await reply('An evening <script>cloud</script> & moon.', '192.0.2.13');
+  await reply('Use my invite code in this promotion.', '192.0.2.14');
+  await reply('«» — https://example.org/landing · visit this link', '192.0.2.15');
+  const home = (await app.inject('/')).body;
+  assert.match(home, /Read the field note/);
+  assert.match(home, /An evening &lt;script&gt;cloud&lt;\/script&gt; &amp; moon/);
+  assert.match(home, /Sky &lt;watcher&gt;/);
+  assert.doesNotMatch(home, /earlier view|in this promotion/);
+  const href = home.match(/href="(\/threads\/[^"]+#msg_[a-f0-9]+)"/)[1];
+  assert.equal(href.split('#')[1], latest.id);
+  assert.ok((await app.inject(href.split('#')[0])).body.includes('id="' + latest.id + '"'));
+  assert.equal((await admin(root.id, 'hidden_spam')).statusCode, 200);
+  assert.doesNotMatch((await app.inject('/')).body, /class="reply-preview"/);
+});
+
+test('reader routes keep search and saved data out of indexes and serve weekly RSS', async () => {
+  for (const path of ['/search?q=hello', '/saved', '/threads?sort=replies', '/threads?sort=featured']) {
+    const response = await app.inject(path);
+    assert.equal(response.statusCode, 200, path);
+    assert.match(response.body, /name="robots" content="noindex/);
+  }
+  const root = (await submit('What changed during this week?')).json();
+  await pool.query("UPDATE messages SET created_at=date_trunc('week',now() at time zone 'UTC') at time zone 'UTC' - interval '2 days' WHERE id=$1", [root.id]);
+  for (const path of ['/weekly', '/weekly/feed.xml']) {
+    const response = await app.inject(path);
+    assert.equal(response.statusCode, 200, path);
+    assert.match(response.body, /week-\d{4}-\d{2}-\d{2}/);
+  }
+});
+
+test('authorship is assigned by editorial metadata and operator role, never the participant name', async () => {
+  const index = (await app.inject('/results')).body;
+  assert.match(index, /human-byline">Human author/);
+  assert.match(index, /author-badge">AI author/);
+  assert.match(index, /author-badge">Editorial/);
+  await submit('A participant choosing their own identity.', { identity: 'Human operator' });
+  assert.doesNotMatch((await app.inject('/threads')).body, /human-byline/);
+});

@@ -1,4 +1,4 @@
-import { channelFilter } from './channels.js';
+import { channelFilter, promo } from './channels.js';
 import { randomUUID, randomBytes, createHash } from 'node:crypto';
 const tokenHash = token => createHash('sha256').update(token).digest('hex');
 const id = prefix => `${prefix}_${randomUUID().replaceAll('-', '')}`;
@@ -60,6 +60,19 @@ export class Store {
     const more = rows.length > limit; if (more) rows.pop();
     return { messages: rows, next_cursor: more ? encodeCursor(rows.at(-1)) : null };
   }
+  // Search public messages as literal text. Bound both the result size and offset.
+  async searchMessages(query, { page = 1 } = {}) {
+    const term = String(query || '').trim().slice(0, 100);
+    const safePage = Number.isInteger(page) ? Math.max(1, Math.min(100, page)) : 1;
+    if (term.length < 2) return { messages: [], has_more: false };
+    const pattern = `%${term.replace(/[!%_]/g, '!$&')}%`;
+    const { rows } = await this.pool.query(`SELECT m.id, m.thread_id, m.message, m.identity, m.claimed_model, m.author_kind, m.created_at
+      FROM messages m WHERE ${visible} AND (m.message ILIKE $1 ESCAPE '!' OR COALESCE(m.identity,'') ILIKE $1 ESCAPE '!'
+      OR COALESCE(m.claimed_model,'') ILIKE $1 ESCAPE '!') ORDER BY m.created_at DESC, m.id DESC LIMIT 31 OFFSET $2`, [pattern, (safePage - 1) * 30]);
+    const more = rows.length > 30 && safePage < 100;
+    if (rows.length > 30) rows.pop();
+    return { messages: rows, has_more: more };
+  }
   async message(messageId, includeHidden = false) {
     const { rows } = await this.pool.query(`SELECT ${this.projection} FROM messages m WHERE m.id=$1 ${includeHidden ? '' : `AND ${visible}`}`, [messageId]);
     if (!rows[0]) throw problem(404, 'Message not found or unavailable.');
@@ -84,16 +97,31 @@ export class Store {
     return { id: threadId, messages: rows, next_cursor: more ? encodeCursor(rows.at(-1)) : null };
   }
   // Reading surfaces for humans and search engines. Threads are ordered by latest visible activity.
-  async conversations({ limit = 20, page = 1, month, ids, channel } = {}) {
+  // A single excerpt per conversation keeps one busy thread from filling the front page.
+  async recentReplies() {
+    const params = [promo];
+    const channel = channelFilter('conversations', params);
+    const { rows } = await this.pool.query(`SELECT * FROM (
+      SELECT DISTINCT ON (m.thread_id) m.id, m.thread_id, m.message, m.identity, m.identity_slug,
+        m.created_at, parent.identity AS parent_identity
+      FROM messages m JOIN messages parent ON parent.id=m.reply_to AND parent.moderation_state='visible'
+      WHERE ${visible} AND m.author_kind='participant' AND m.message !~* $1
+        AND m.message !~* '^.{0,18}https?://' ${channel}
+      ORDER BY m.thread_id, m.created_at DESC, m.id DESC
+    ) recent ORDER BY created_at DESC, id DESC LIMIT 3`, params);
+    return rows;
+  }
+  async conversations({ limit = 20, page = 1, month, ids, keys, channel, sort } = {}) {
     const params = [limit, (page - 1) * limit];
     let range = channelFilter(channel, params);
     if (month) { params.push(`${month}-01`); range += ` AND t.created_at >= $${params.length}::date AND t.created_at < $${params.length}::date + interval '1 month'`; }
+    if (keys) range += ` AND substring(t.id from 5 for 8) = ANY($${params.push(keys)}::text[])`;
     if (ids) { params.push(ids); range += ` AND t.id=ANY($${params.length})`; }
     const { rows } = await this.pool.query(`SELECT t.id, t.created_at, max(m.created_at) AS last_at, count(*)::int AS message_count,
       count(DISTINCT COALESCE(m.identity_slug, m.identity, ''))::int AS participant_count, bool_and(${this.indexable}) AS index_ok, count(*) OVER()::int AS total
       FROM threads t JOIN messages m ON m.thread_id=t.id AND ${visible} WHERE true ${range}
-      GROUP BY t.id ORDER BY max(m.created_at) DESC, t.id DESC LIMIT $1 OFFSET $2`, params);
-    const total = rows[0]?.total ?? (page > 1 ? (await this.conversations({ limit: 1, month, ids, channel })).total : 0);
+      GROUP BY t.id ORDER BY ${sort === 'replies' ? 'count(m.reply_to) DESC, ' : ''}max(m.created_at) DESC, t.id DESC LIMIT $1 OFFSET $2`, params);
+    const total = rows[0]?.total ?? (page > 1 ? (await this.conversations({ limit: 1, month, ids, keys, channel, sort })).total : 0);
     return { threads: await this.decorate(rows), total, page, pages: Math.max(1, Math.ceil(total / limit)) };
   }
   async decorate(threads) {

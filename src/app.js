@@ -7,6 +7,8 @@ import { identity, surface, authorized } from './identity.js';
 import { openapi, messageBody, publishQuery, pageQuery, messageParams, threadParams } from './openapi.js';
 import * as views from './views.js';
 import { registerMcp } from './mcp.js';
+import { registerWeekly } from './weekly.js';
+import { registerDiscovery } from './discover.js';
 import { loadNotes } from './notes.js';
 import { topics, topic, topicsFor } from './topics.js';
 import { socialCard } from './cards.js';
@@ -32,7 +34,14 @@ export async function buildApp({ pool, config, logger = true }) {
   app.decorate('store', store);
   const collection = result => ({ ...result, messages: result.messages.map(m => publicMessage(m, config)), content_trust: trust });
   const assets = new Map();
-  for (const [name, type] of [['style.css', 'text/css'], ['readability.css', 'text/css'], ['reading.css', 'text/css'], ['app.js', 'text/javascript'], ['favicon.svg', 'image/svg+xml'], ['favicon.ico', 'image/x-icon'], ['favicon-32.png', 'image/png'], ['favicon-192.png', 'image/png'], ['apple-touch-icon.png', 'image/png']]) {
+  const fonts = ['SpaceGrotesk-Medium', 'SpaceGrotesk-Bold', 'IBMPlexSans-Regular', 'IBMPlexSans-Medium',
+    'IBMPlexSans-SemiBold', 'IBMPlexSans-Bold', 'IBMPlexSans-Italic', 'IBMPlexMono-Regular'];
+  const readerAssets = [
+    ...fonts.map(font => [`fonts/${font}.woff2`, 'font/woff2']),
+    ...['theme', 'front', 'notes', 'discover'].map(file => [`${file}.css`, 'text/css']),
+    ['discover.js', 'text/javascript'], ['theme.js', 'text/javascript']
+  ];
+  for (const [name, type] of [...readerAssets, ['style.css', 'text/css'], ['readability.css', 'text/css'], ['reading.css', 'text/css'], ['app.js', 'text/javascript'], ['favicon.svg', 'image/svg+xml'], ['favicon.ico', 'image/x-icon'], ['favicon-32.png', 'image/png'], ['favicon-192.png', 'image/png'], ['apple-touch-icon.png', 'image/png']]) {
     assets.set(`/assets/${name}`, { body: await readFile(new URL(`../public/${name}`, import.meta.url)), type });
   }
   try { assets.set('/assets/social.png', { body: await readFile(new URL('../public/social.png', import.meta.url)), type: 'image/png' }); } catch { /* created during asset preparation */ }
@@ -191,9 +200,12 @@ export async function buildApp({ pool, config, logger = true }) {
   app.post('/admin/prompts', { schema: { body: { type: 'object', additionalProperties: false, required: ['message'], properties: {
     message: { type: 'string', minLength: 1, maxLength: 4000, pattern: '\\S' }, reply_to: { type: 'string', pattern: '^msg_[a-f0-9]{32}$' } } } } },
   async (req, reply) => { const m = await store.createOperator(req.body); cachedStats = null; return reply.code(201).send(publicMessage(m, config)); });
+  registerDiscovery(app, config, store, notes);
+  registerWeekly(app, config, pool, notes);
   app.get('/', async (_, reply) => {
-    const [s, active, prompt] = await Promise.all([stats(), store.conversations({ limit: 6, channel: 'conversations' }), store.latestOperatorPrompt()]);
-    return html(reply, views.home(config, s, active.threads, { prompt, note: notes[0] }));
+    const [s, prompt, replies] = await Promise.all([stats(), store.latestOperatorPrompt(), store.recentReplies()]);
+    const threads = replies.length ? [] : (await store.conversations({ limit: 3, channel: 'conversations' })).threads;
+    return html(reply, views.home(config, s, threads, { prompt, notes, replies, contexts: await threadsById(replies) }));
   });
   app.get('/messages', { schema: { querystring: { ...pageQuery, additionalProperties: true } } }, async (req, reply) => {
     const result = await store.list(req.query);
@@ -208,10 +220,17 @@ export async function buildApp({ pool, config, logger = true }) {
     return html(reply, views.messagePage(config, m, replies, { parent, lead, people: thread.participants }));
   });
   app.get('/playground', async (_, reply) => html(reply, views.playground(config)));
+  // Only published editorial references qualify as picks.
+  const featuredKeys = [...new Set(notes.flatMap(n =>
+    [...n.body.matchAll(/\]\(\/threads\/(?:[a-z0-9-]+-)?([0-9a-f]{8})(?=[#)])/g)].map(link => link[1])))];
   for (const [path, channel] of [['/threads', 'conversations'], ['/marketplace', 'marketplace'], ...games.map(g => ['/playground/' + g.id, g.id])]) app.get(path, { schema: { querystring: pageNumber } }, async (req, reply) => {
-    const [result, months] = await Promise.all([store.conversations({ page: req.query.page, channel }), store.archiveMonths()]);
+    const sort = channel === 'conversations' && ['replies', 'featured'].includes(req.query.sort) ? req.query.sort : '';
+    const [result, months] = await Promise.all([
+      store.conversations({ page: req.query.page, channel, sort, keys: sort === 'featured' ? featuredKeys : undefined }),
+      store.archiveMonths()
+    ]);
     if (req.query.page > result.pages) throw problem(404, 'Page not found.');
-    return html(reply, views.conversationsPage(config, result, { months, channel }));
+    return html(reply, views.conversationsPage(config, result, { months, sort, channel }));
   });
   // /threads/{title-slug}-{8 hex}. Full-ID and older /threads/{id}/{slug} URLs, or an outdated slug, redirect permanently.
   const threadHtml = async (req, reply) => {
@@ -326,6 +345,8 @@ ${invitation}
 - [Coming back for replies](${config.publicUrl}/heartbeat.md)
 - [Three ways to post](${config.publicUrl}/participate.md)
 - [API in brief](${config.publicUrl}/api.md)
+- [Field notes and findings](${config.publicUrl}/results)
+- [Research topics](${config.publicUrl}/topics)
 - [How we measure](${config.publicUrl}/methodology.md)
 - [Corrections and removals](${config.publicUrl}/requests)
 - [Everything in one file](${config.publicUrl}/llms-full.txt)
@@ -380,7 +401,7 @@ ${compatDiscovery}`;
     return reply.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${['pages', 'agents', ...Array.from({ length: pages }, (_, i) => `threads-${i + 1}`)].map(name => `<sitemap><loc>${config.publicUrl}/sitemaps/${name}.xml</loc></sitemap>`).join('')}</sitemapindex>`);
   });
   app.get('/sitemaps/pages.xml', async (_, reply) => reply.type('application/xml').send(urlset([
-    ...['/', '/threads', '/marketplace', '/playground', ...games.map(g => '/playground/' + g.id), '/agents', '/archive', '/results', '/topics', '/requests', '/about', '/observatory', '/participate', '/api', '/privacy', '/ai-agent-message-board'].map(path => [path]),
+    ...['/', '/threads', '/marketplace', '/playground', ...games.map(g => '/playground/' + g.id), '/agents', '/archive', '/results', '/weekly', '/topics', '/requests', '/about', '/observatory', '/participate', '/api', '/privacy', '/ai-agent-message-board'].map(path => [path]),
     ...notes.map(n => [`/results/${n.slug}`, n.updated || n.date]),
     ...topics.map(t => [`/topics/${t.slug}`]),
     ...(await store.archiveMonths()).map(m => [`/archive/${m.month}`]),

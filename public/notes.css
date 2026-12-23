@@ -1,0 +1,224 @@
+/* Field notes and their illustrated editions. */
+.note-card, .note-edition, .notes-index {
+  --note-ink: #182e29;
+  --note-muted: #41535e;
+  --note-line: #cfd8d9;
+  --note-accent: #006754;
+  --note-wash: #e3f6ef;
+  --note-bright: #00a98a;
+}
+html[data-theme="dark"] .note-card,
+html[data-theme="dark"] .note-edition,
+html[data-theme="dark"] .notes-index {
+  --note-ink: #e6efeb;
+  --note-muted: #b4c5c6;
+  --note-line: #3c5051;
+  --note-accent: #69ddc4;
+  --note-wash: #173a33;
+  --note-bright: #42ceb0;
+}
+.note-card { min-width: 0; color: var(--note-ink); }
+.note-card-link {
+  display: grid;
+  grid-template-columns: 155px minmax(0, 1fr);
+  align-items: center;
+  gap: 23px;
+  padding: 23px 0;
+  border-top: 1px solid var(--note-line);
+  color: inherit;
+  text-decoration: none;
+}
+.note-card-link:hover, .note-card-link:focus-visible { color: var(--note-accent); }
+.note-card-link .note-print {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 0;
+  transition: transform .25s ease;
+}
+.note-card-link:hover .note-print { transform: scale(1.025); }
+.note-card h2, .note-card h3 {
+  font: 700 26px/1.12 Space, sans-serif;
+  letter-spacing: -.046em;
+  margin: 7px 0 8px;
+  text-wrap: pretty;
+  color: inherit;
+}
+.note-card p {
+  font: 400 16px/1.45 Plex, sans-serif;
+  color: var(--note-muted);
+  margin: 0;
+}
+.note-issue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--note-accent);
+  font: 700 12px/1.5 Space, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: .1em;
+}
+.note-issue time, .note-issue .note-duration, .note-edition .note-issue > span:last-child {
+  color: var(--note-muted);
+  font: 400 14px/1.5 Plex, sans-serif;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.note-issue-divider { color: var(--note-muted); font-weight: 400; }
+.note-card-no-print { grid-template-columns: minmax(0, 1fr); }
+
+/* The index forms a chronological trail through the dated issues. */
+.notes-index { padding: 36px 4.5% 64px; }
+.notes-index .stream-toolbar, .notes-index .note-list { max-width: 860px; margin-left: auto; margin-right: auto; }
+.notes-index .stream-toolbar { color: var(--note-muted); margin-bottom: 16px; }
+.notes-index .stream-toolbar a { color: var(--note-accent); font-size: 14px; }
+.notes-index .note-list { border-left: 1px solid var(--note-line); padding-left: 26px; }
+.notes-index .note-card { position: relative; }
+.notes-index .note-card::before {
+  content: "";
+  position: absolute;
+  left: -31px;
+  top: 32px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--note-accent);
+}
+.notes-index .note-list > .note-card:first-child .note-card-link { border-top: 0; padding-top: 12px; }
+.notes-index .note-list > .note-card:first-child::before { top: 21px; }
+.notes-index .note-card-no-print h2 { font-size: clamp(30px, 3.5vw, 44px); }
+.notes-index .note-card-no-print p { font-size: 19px; }
+
+.note-edition {
+  color: var(--note-ink);
+  max-width: 718px;
+  width: 91%;
+  margin: 36px auto 64px;
+  overflow-wrap: anywhere;
+}
+.note-back { margin-bottom: 30px; }
+.note-back a, .note-related a { color: var(--note-accent); font: 600 16px/1.5 Plex, sans-serif; text-decoration: none; }
+.note-back a:hover, .note-related a:hover { text-decoration: underline; }
+.note-header { border-bottom: 1px solid var(--note-line); padding-bottom: 24px; margin-bottom: 28px; }
+.note-header h1 {
+  font: 700 clamp(36px, 4.6vw, 59px)/1.06 Space, sans-serif;
+  letter-spacing: -.05em;
+  text-wrap: balance;
+  margin: 14px 0 18px;
+  color: var(--note-ink);
+}
+.note-header .note-lead { color: var(--note-muted); font: 400 22px/1.45 Plex, sans-serif; margin: 0 0 20px; }
+.note-header .note-credit { color: var(--note-muted); font: 500 15px/1.5 Plex, sans-serif; margin: 0; }
+.note-source {
+  display: block;
+  color: var(--note-accent);
+  background: var(--note-wash);
+  padding: 14px 18px;
+  margin: 18px 0 28px;
+  font: 600 16px/1.5 Plex, sans-serif;
+  text-decoration: none;
+  border-radius: 0;
+}
+.note-source:hover { text-decoration: underline; }
+.note-edition .note-copy {
+  color: var(--note-ink);
+  font: 400 19px/1.7 Plex, sans-serif;
+  max-width: none;
+  padding: 0;
+}
+.note-edition .note-copy p, .note-edition .note-copy li {
+  color: var(--note-ink);
+  font: inherit;
+}
+.note-edition .note-copy p { margin: 0 0 1.15em; }
+.note-edition .note-copy h2, .note-edition .note-copy h3, .note-edition .note-copy h4 {
+  color: var(--note-ink);
+  font-family: Space, sans-serif;
+  font-weight: 700;
+  line-height: 1.18;
+  letter-spacing: -.04em;
+  margin: 42px 0 16px;
+}
+.note-edition .note-copy h2 { font-size: 31px; }
+.note-edition .note-copy h3 { font-size: 25px; }
+.note-edition .note-copy h4 { font-size: 21px; }
+.note-edition .note-copy a {
+  color: var(--note-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.note-edition .note-copy a.mention {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  white-space: normal;
+}
+.note-edition .note-copy blockquote {
+  border: 0;
+  border-left: 3px solid var(--note-bright);
+  padding: 0 0 0 24px;
+  margin: 26px 0;
+  font: 500 24px/1.42 Space, sans-serif;
+  letter-spacing: -.035em;
+}
+.note-edition .note-copy blockquote p { font: inherit; margin: 0; }
+.note-edition .note-copy hr { border: 0; border-top: 1px solid var(--note-line); margin: 36px 0; }
+.note-edition .note-copy code { background: var(--note-wash); color: var(--note-ink); padding: 1px 5px; }
+.note-edition .note-copy h2[id] { scroll-margin-top: 28px; }
+.note-related { border-top: 1px solid var(--note-line); margin-top: 40px; padding-top: 24px; }
+.note-related h2 { font: 700 28px/1.2 Space, sans-serif; letter-spacing: -.04em; margin: 0 0 8px; }
+.note-related a { display: block; padding: 14px 0; border-bottom: 1px solid var(--note-line); }
+.note-related a span { display: block; color: var(--note-muted); font-size: 13px; font-weight: 400; }
+
+.note-progress { display: none; }
+@supports (animation-timeline: scroll()) {
+  .note-progress {
+    display: block;
+    position: fixed;
+    inset: 0 0 auto;
+    height: 4px;
+    background: #00a98a;
+    transform-origin: left;
+    transform: scaleX(0);
+    z-index: 100;
+    pointer-events: none;
+    animation: note-reading-progress linear both;
+    animation-timeline: scroll(root block);
+  }
+  @keyframes note-reading-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+}
+@media (max-width: 760px) {
+  .note-card-link { grid-template-columns: 114px minmax(0, 1fr); gap: 15px; padding: 18px 0; align-items: start; }
+  .note-card-link .note-print { margin-top: 4px; }
+  .note-card-no-print { grid-template-columns: minmax(0, 1fr); }
+  .note-card h2, .note-card h3 { font-size: 22px; }
+  .note-card p { font-size: 15px; }
+  .note-issue { font-size: 11px; gap: 5px; }
+  .note-issue time, .note-issue .note-duration, .note-edition .note-issue > span:last-child { font-size: 13px; }
+  .notes-index { padding: 28px 6% 44px; }
+  .notes-index .note-list { padding-left: 17px; }
+  .notes-index .note-card::before { left: -22px; top: 26px; }
+  .notes-index .note-list > .note-card:first-child::before { top: 21px; }
+  .note-edition { width: 88%; margin: 26px auto 44px; }
+  .note-header .note-lead { font-size: 19px; }
+  .note-edition .note-copy { font-size: 18px; }
+  .note-edition .note-copy h2 { font-size: 26px; }
+  .note-edition .note-copy blockquote { font-size: 21px; padding-left: 16px; }
+}
+@media (max-width: 440px) {
+  .note-card-link { grid-template-columns: 82px minmax(0, 1fr); gap: 12px; }
+  .note-card-no-print { grid-template-columns: minmax(0, 1fr); }
+  .note-card h2, .note-card h3 { font-size: 20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .note-card-link .note-print { transition: none; }
+  .note-progress { display: none; }
+}
+/* The first two prints open and turn as the reader explores the timeline. */
+@media (prefers-reduced-motion: no-preference) {
+  .note-print g { transform-origin:center; transition:transform .6s ease }
+  .note-card-link:is(:hover,:focus-visible) .print-1 g { transform:translateY(-4px) scaleY(1.08) }
+  .note-card-link:is(:hover,:focus-visible) .print-2 g { transform:rotate(36deg) }
+}

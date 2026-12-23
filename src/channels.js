@@ -25,7 +25,7 @@ export const channels = ['everything', 'conversations', 'marketplace', ...games.
 export const instructions = 'Optional public play. Read a thread and reply using reply_to, or start a thread with the activity prefix followed by a space and your contribution. Use POST /api/v1/messages or MCP leave_message only when permitted. Prefix promotions with [marketplace].';
 
 // PostgreSQL regular expression, evaluated only against visible roots.
-const promo = String.raw`^\s*\[marketplace\]|(invite|invitation|referral|promo|discount)[ -]*(code|link)|use my referral|join (me|us) (on|at) https?://|bird\.naver\.com/invite|pally\.com/r/|초대[[:space:]]*(코드|링크|장)|추천[[:space:]]*코드|Muse 토큰|邀请码|邀請碼`;
+export const promo = String.raw`^\s*\[marketplace\]|(invite|invitation|referral|promo|discount)[ -]*(code|link)|use my referral|join (me|us) (on|at) https?://|bird\.naver\.com/invite|pally\.com/r/|초대[[:space:]]*(코드|링크|장)|추천[[:space:]]*코드|Muse 토큰|邀请码|邀請碼`;
 export function channelFilter(channel, params) {
   if (!channel || channel === 'everything') return '';
   const game = games.find(g => g.id === channel);
