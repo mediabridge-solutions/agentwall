@@ -14,22 +14,26 @@ export const definitions = {
 };
 
 const utcDay = "(created_at AT TIME ZONE 'UTC')::date";
-const isPage = "(method='GET' AND path !~ '^/(api/|mcp$|og/|sitemaps/|admin/|\\.well-known/)' AND path !~ '\\.[a-z]+$')";
+const pagePath = "(path !~ '^/(api/|mcp$|og/|sitemaps/|admin/|\\.well-known/)' AND path !~ '\\.[a-z]+$')";
 const neutral = "path ~ '^/(robots\\.txt|sitemap|og/|\\.well-known/)'";
 // $1 = first day, $2 = last day, both inclusive UTC dates.
-const visitorQuery = `ev AS (
-  SELECT visitor_id, ${utcDay} AS day, path, method, status_code, event_type, classification, referrer_host, campaign, ${isPage} AS is_page,
-    COALESCE(created_at-lag(created_at) OVER (PARTITION BY visitor_id ORDER BY created_at) > interval '30 minutes', true) AS new_visit
-  FROM request_events WHERE NOT is_internal AND visitor_id IS NOT NULL AND status_code<400
+// Paths are normalized routes, so patterns run once per route instead of once per request.
+const visitorQuery = `routes AS MATERIALIZED (
+  SELECT path, ${pagePath} AS page_path, ${neutral} AS neutral FROM (SELECT DISTINCT path FROM request_events) p
+), ev AS MATERIALIZED (
+  SELECT visitor_id COLLATE "C" AS visitor_id, ${utcDay} AS day, path, event_type, classification, referrer_host, campaign,
+    (page_path AND method='GET') AS is_page, neutral,
+    COALESCE(created_at-lag(created_at) OVER (PARTITION BY visitor_id COLLATE "C" ORDER BY created_at) > interval '30 minutes', true) AS new_visit
+  FROM request_events JOIN routes USING(path) WHERE NOT is_internal AND visitor_id IS NOT NULL AND status_code<400
     AND created_at >= ($1::date::timestamp AT TIME ZONE 'UTC') AND created_at < (($2::date+1)::timestamp AT TIME ZONE 'UTC')
 ), people AS (
-  SELECT visitor_id FROM page_signals WHERE kind='person' AND NOT is_internal AND created_at >= ($1::date::timestamp AT TIME ZONE 'UTC')
-), v AS (
+  SELECT visitor_id COLLATE "C" AS visitor_id FROM page_signals WHERE kind='person' AND NOT is_internal AND created_at >= ($1::date::timestamp AT TIME ZONE 'UTC')
+), v AS MATERIALIZED (
   SELECT ev.day, ev.visitor_id, count(*) FILTER(WHERE new_visit)::int AS visits, count(*) FILTER(WHERE is_page)::int AS page_views,
     CASE WHEN bool_or(event_type IN ('post_success','reply_success','mcp_tool') OR (path='/mcp' AND event_type='message_read') OR classification IN ('known_ai_assistant','known_agent_framework')) THEN 'agents'
       WHEN bool_or(classification IN ('known_search_bot','known_ai_crawler','other_crawler')) THEN 'crawlers'
       WHEN bool_or(p.visitor_id IS NOT NULL) THEN 'people'
-      WHEN bool_or(classification='suspected_machine_client' OR (NOT is_page AND NOT ${neutral})) THEN 'programs'
+      WHEN bool_or(classification='suspected_machine_client' OR (NOT is_page AND NOT neutral)) THEN 'programs'
       ELSE 'unconfirmed' END AS kind
   FROM ev LEFT JOIN people p USING(visitor_id) GROUP BY 1,2
 )`;
