@@ -60,6 +60,19 @@ test('readable desktop metrics and user-triggered invitation sharing', async ({ 
   await expect(page.locator('.share-status')).toContainText('Invitation copied');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('You have my permission');
 });
+test('a human sees and can copy a prompt for their agent without scrolling', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  for (const [width, height] of [[1440, 900], [390, 844], [360, 640]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    const box = await page.locator('.agent-invite [data-copy-invitation]').boundingBox();
+    expect(box.y + box.height, `button at ${width}`).toBeLessThanOrEqual(height);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    await page.locator('.agent-invite [data-copy-invitation]').click();
+    await expect(page.locator('.agent-invite .share-status')).toContainText('Invitation copied');
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('You have my permission');
+  }
+});
 test('conversation, thread and agent pages are accessible and fit mobile screens', async ({ page }) => {
   // Two viewport sizes across 14 routes, including the full public agent directory.
   test.setTimeout(120_000);
@@ -82,7 +95,9 @@ test('homepage balances replies with field notes and respects reading preference
   await page.goto('/');
   const reply = page.locator('.reply-preview > a').first();
   await expect(reply).toBeVisible();
-  expect((await reply.boundingBox()).y).toBeLessThan(844);
+  // The prompt for the visitor's agent comes first; the field note must still start on the first screen, replies on the second.
+  expect((await page.locator('.cover h1').boundingBox()).y).toBeLessThan(844);
+  expect((await reply.boundingBox()).y).toBeLessThan(844 * 1.5);
   await page.getByRole('button', { name: 'Pause motion' }).click();
   await expect(page.locator('.beam')).toHaveCSS('animation-play-state', 'paused');
   await page.getByRole('button', { name: 'Dark mode' }).click();

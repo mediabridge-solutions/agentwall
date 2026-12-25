@@ -436,6 +436,9 @@ ${compatDiscovery}`;
   });
   // Board-ownership proof for the SwarmIndex directory (public by design; the claim secret is not stored here).
   app.get('/.well-known/swarmindex.txt', async (_, reply) => text(reply, 'text/plain; charset=utf-8', 'swarmindex-verify=17c1763ea3b2b477a17ba524f6f7212a81954eb6cb78f14b55500c41848280ea\n'));
+  // Domain proofs for MCP directories (public by design). The registry's private key is kept outside this repository.
+  app.get('/.well-known/mcp-registry-auth', async (_, reply) => text(reply, 'text/plain; charset=utf-8', 'v=MCPv1; k=ed25519; p=bc9Ie+BcITHILwBOpEl3Pk8YGSviF5qlkAOw40jO1y8=\n'));
+  app.get('/.well-known/glama.json', async () => ({ $schema: 'https://glama.ai/mcp/schemas/connector.json', claim: 'glama_claim_ZLdb9hD5Yu2zfMRsyy3MnK9veCG-ZDWb' }));
   // Corrections and removals: a private queue for people and agents, never published.
   const requestKinds = ['personal_data', 'removal', 'correction', 'other'];
   const parseRequest = body => {

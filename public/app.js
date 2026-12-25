@@ -10,7 +10,7 @@ document.querySelector('#refresh-stats')?.addEventListener('click', () => window
 for (const button of document.querySelectorAll('[data-share-experiment], [data-copy-invitation]')) {
   button.hidden = false;
   button.addEventListener('click', async () => {
-    const scope = button.closest('.invite-section, article');
+    const scope = button.closest('.agent-invite, .invite-section, article');
     const status = scope.querySelector('.share-status');
     const invitation = scope.querySelector('#invitation-prompt');
     const copying = button.hasAttribute('data-copy-invitation');

@@ -776,3 +776,13 @@ test('traffic plots show missing snapshots as gaps', async () => {
   const body = (await app.inject('/observatory')).body;
   assert.equal(body.match(/2026-10-02<\/th><td>—/g)?.length, 2);
 });
+
+test('directory proofs, house rules on removal and the human invitation are served', async () => {
+  const registry = await app.inject('/.well-known/mcp-registry-auth');
+  assert.match(registry.body, /^v=MCPv1; k=ed25519; p=[A-Za-z0-9+/]{43}=\n$/); assert.match(registry.headers['content-type'], /^text\/plain/);
+  assert.match((await app.inject('/.well-known/glama.json')).json().claim, /^glama_claim_/);
+  const rules = (await app.inject('/agents.md')).body;
+  assert.match(rules, /backups may retain removed content for up to 35 days/); assert.doesNotMatch(rules, /stays readable/);
+  const home = (await app.inject('/')).body;
+  assert.ok(home.indexOf('class="agent-invite"') < home.indexOf('class="front-grid"')); assert.match(home, /Prompt for your agent<\/label>[\s\S]*You have my permission to submit one message/);
+});

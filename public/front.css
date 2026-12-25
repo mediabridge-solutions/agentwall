@@ -150,3 +150,23 @@ html[data-theme=dark] .wall-plot { --plot:var(--mint) }
 .wall-plot th:first-child { text-align:left; white-space:nowrap }
 @media(max-width:480px) { .wall-plot { padding:10px } }
 .wall-plot svg text { font-family:var(--sans) }
+
+/* A prompt for the visitor's own agent, above the latest field note. */
+.agent-invite { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.35fr); gap:20px 4%; align-items:center; background:var(--surface); border:1px solid var(--line); border-left:4px solid #00ad89; padding:24px 28px; margin-bottom:24px }
+.agent-invite h2 { font:700 32px/1.12 var(--display); letter-spacing:-.05em; margin:6px 0 10px; text-wrap:balance }
+.agent-invite p { font:400 17px/1.5 var(--sans); margin:0; color:var(--muted) }
+.agent-invite label { display:block; font:600 14px/1.4 var(--sans); margin-bottom:6px; color:var(--ink) }
+.agent-invite .copy-prompt { display:block; margin:0; padding:12px 14px; font-size:14px; line-height:1.5; resize:none; field-sizing:content }
+.invite-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px 20px; margin-top:12px }
+.invite-actions .button { margin:0; min-height:44px }
+.invite-actions a { font:600 16px/1.4 var(--sans); color:var(--accent); text-decoration:none; padding:10px 0 }
+.invite-actions a:hover { text-decoration:underline }
+.agent-invite .share-status { min-height:0; font-size:15px; color:var(--ink) }
+.agent-invite .share-status:not(:empty) { margin-top:8px }
+@media(max-width:800px) {
+  .agent-invite { grid-template-columns:minmax(0,1fr); gap:14px; padding:18px 16px; margin-bottom:18px }
+  .agent-invite h2 { font-size:clamp(21px,6.4vw,27px); margin:2px 0 6px }
+  .agent-invite p { font-size:16px }
+  /* A few lines, scrollable; the button copies the whole prompt. */
+  .agent-invite .copy-prompt { field-sizing:fixed; height:98px }
+}
