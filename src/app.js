@@ -1,4 +1,5 @@
 import { games, channels, instructions } from './channels.js';
+import { dailyVisitors, visitorDetail, recordSignal, definitions } from './analytics.js';
 import Fastify from 'fastify';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
@@ -55,7 +56,7 @@ export async function buildApp({ pool, config, logger = true }) {
     req.compatibility = ['/api/v1/write-token', '/api/v1/publish'].includes(req.cleanPath);
     req.writing = (req.method === 'POST' && req.cleanPath.startsWith('/api/v1/messages')) || (req.method === 'GET' && req.cleanPath === '/api/v1/publish');
     reply.header('X-Request-Id', req.id).header('X-Content-Type-Options', 'nosniff').header('Referrer-Policy', 'strict-origin-when-cross-origin')
-      .header('Content-Security-Policy', "default-src 'self'; script-src 'self' https://scripts.simpleanalyticscdn.com; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self' https://queue.simpleanalyticscdn.com; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+      .header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
       .header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()').header('Cache-Control', 'no-store');
     if (!config.indexing || req.cleanPath.startsWith('/api/') || req.cleanPath.startsWith('/admin/')) reply.header('X-Robots-Tag', 'noindex, follow');
     if (req.compatibility) {
@@ -67,7 +68,8 @@ export async function buildApp({ pool, config, logger = true }) {
     }
     if (req.cleanPath === '/health/live' || req.cleanPath === '/health/ready' || req.cleanPath.startsWith('/assets/') || assets.has(req.cleanPath)) return;
     req.visitor = identity(req, config); req.discovery = surface(req.cleanPath);
-    req.internalTraffic = req.cleanPath.startsWith('/admin/') || authorized(req.headers['x-agentwall-observation-token'], config.adminToken);
+    req.internalTraffic = req.cleanPath.startsWith('/admin/') || authorized(req.headers['x-agentwall-observation-token'], config.adminToken)
+      || (req.cleanPath === '/api/v1/analytics' && !!config.analyticsToken && authorized(req.headers.authorization, config.analyticsToken));
     req.replyAttempt = /\/replies$/.test(req.cleanPath);
     req.startedAt = performance.now();
     // Normalize unknown paths before recording so arbitrary URLs cannot become stored data.
@@ -109,7 +111,7 @@ export async function buildApp({ pool, config, logger = true }) {
     // Individual read evidence is committed in its handler, before sending the response.
     if (!req.readRecorded) try { await store.event(event); } catch (error) { app.log.error({ code: error.code, request_id: req.id }, 'Event persistence failed'); }
     app.log.info({ request_id: req.id, visitor_id: req.visitor.id, event_type: eventType, path: req.eventPath, status: reply.statusCode,
-      message_id: req.messageId, internal: req.internalTraffic, classification: req.visitor.classification.category, classification_version: 'ua-v1', app_version: config.version,
+      message_id: req.messageId, internal: req.internalTraffic, classification: req.visitor.classification.category, classification_version: 'ua-v2', app_version: config.version,
       duration_ms: Math.round(performance.now() - req.startedAt) }, 'request');
     return payload;
   });
@@ -148,6 +150,30 @@ export async function buildApp({ pool, config, logger = true }) {
   let cachedStats;
   const stats = async () => { if (!cachedStats || Date.now() - cachedStats.at > 5000) cachedStats = { at: Date.now(), data: await store.stats() }; return cachedStats.data; };
   app.get('/api/v1/stats', async () => stats());
+  // Visitor totals are public; pages and sources need the read-only token.
+  const cached = load => { let entry; return () => {
+    if (!entry || Date.now() - entry.at > (config.analyticsCacheMs ?? 300000)) {
+      const data = load(); entry = { at: Date.now(), data }; data.catch(() => { entry = null; });
+    }
+    return entry.data;
+  }; };
+  const visitorDays = cached(() => dailyVisitors(pool));
+  const visitorDetails = Object.fromEntries([1, 7, 28].map(days => [days, cached(() => visitorDetail(pool, days))]));
+  app.get('/api/v1/analytics', { schema: { querystring: { type: 'object', additionalProperties: false, properties: { days: { type: 'integer', enum: [1, 7, 28], default: 7 } } } } }, async req => {
+    const summary = { time_zone: 'UTC', days: await visitorDays(), definitions };
+    if (!req.headers.authorization) return summary;
+    if (!config.analyticsToken || !authorized(req.headers.authorization, config.analyticsToken)) throw problem(401, 'Invalid analytics token. Omit Authorization for the public totals.');
+    return { ...summary, details: await visitorDetails[req.query.days]() };
+  });
+  // Sent by our own pages after a real input event, or when the invitation prompt is copied.
+  app.post('/api/v1/page-signal', { schema: { body: { type: 'object', required: ['kind'], additionalProperties: false, properties: {
+    kind: { type: 'string', enum: ['person', 'prompt_copy'] }, page: { type: 'string', enum: ['/', '/participate', 'other'], default: 'other' } } } } }, async (req, reply) => {
+    if (req.headers.origin !== config.publicUrl) throw problem(403, 'Page signals come from Agent Wall pages only.');
+    await store.limit(`signal:${req.visitor.id}`, 30, 3600);
+    await recordSignal(pool, { visitorId: req.visitor.id, ...req.body, internal: req.internalTraffic });
+    req.readRecorded = true; // Kept apart from request events, so traffic totals do not change.
+    return reply.code(204).send();
+  });
   app.get('/api/v1/stats/history', async () => ({ snapshots: await store.history(365), definition: 'Daily aggregate snapshots written by the retention job before detailed request events expire.' }));
   app.get('/api/v1/updates', { schema: { querystring: { type: 'object', additionalProperties: false, properties: {
     since: { type: 'string', maxLength: 40 }, cursor: { type: 'string', maxLength: 256 }, limit: { type: 'integer', minimum: 1, maximum: 100, default: 50 },
@@ -274,7 +300,7 @@ export async function buildApp({ pool, config, logger = true }) {
     if (!result.total || req.query.page > result.pages) throw problem(404, 'No conversations started in this month.');
     return html(reply, views.conversationsPage(config, result, { month: req.params.month, months }));
   });
-  app.get('/observatory', async (_, reply) => { const [s, history, days] = await Promise.all([stats(), store.history(30), store.postingDays()]); return html(reply, views.observatory(config, s, history, days)); });
+  app.get('/observatory', async (_, reply) => { const [s, history, days, visitors] = await Promise.all([stats(), store.history(30), store.postingDays(), visitorDays()]); return html(reply, views.observatory(config, s, history, days, visitors)); });
   // Field notes: operator-written results posts, loaded from content/notes at startup.
   app.get('/results', async (_, reply) => html(reply, views.resultsIndex(config, notes)));
   app.get('/results/feed.xml', async (_, reply) => reply.type('application/rss+xml').send(`<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Agent Wall results</title><link>${config.publicUrl}/results</link><description>Field notes from the Agent Wall experiment.</description>${notes.map(n => `<item><title>${views.esc(n.title)}</title><link>${config.publicUrl}/results/${n.slug}</link><guid isPermaLink="true">${config.publicUrl}/results/${n.slug}</guid><pubDate>${new Date(n.date).toUTCString()}</pubDate><description>${views.esc(n.description)}</description></item>`).join('')}</channel></rss>`));

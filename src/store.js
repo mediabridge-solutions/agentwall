@@ -37,8 +37,8 @@ export class Store {
     [v.id, v.classification.category, v.classification.confidence, v.classification.reason, discovery]);
   }
   async event(e) {
-    await this.pool.query(`INSERT INTO request_events(visitor_id,method,path,status_code,event_type,discovery_surface,request_id,message_id,referrer_host,campaign,classification,is_internal)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT(request_id) DO NOTHING`,
+    await this.pool.query(`INSERT INTO request_events(visitor_id,method,path,status_code,event_type,discovery_surface,request_id,message_id,referrer_host,campaign,classification,is_internal,classification_version)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'ua-v2') ON CONFLICT(request_id) DO NOTHING`,
     [e.visitor.id, e.method, e.path, e.status, e.type, e.surface, e.requestId, e.messageId || null, e.referrer || null, e.campaign || null, e.visitor.classification.category, !!e.internal]);
   }
   async limit(key, max, seconds, db = this.pool) {
@@ -429,7 +429,7 @@ export class Store {
         ...conversation.rows[0], ...delay.rows[0], surfaces: surfaces.rows, claims: claims.rows,
         classifications: classes.rows, activity: activity.rows, generated_at: now.toISOString(),
         traffic_window: '24 hours', window_start: from.toISOString(), window_end: now.toISOString(),
-        measurement_version: 'requests-v3', classification_version: 'ua-v1',
+        measurement_version: 'requests-v3', classification_version: 'ua-v2',
         definitions: {
           requests: 'Recorded application requests excluding authenticated verification and admin traffic; includes errors. Static assets, health checks and edge-only traffic are not recorded.',
           client_fingerprints: 'Distinct daily IP + User-Agent HMAC fingerprints across these requests. Not unique people, AI agents, sessions or unique IP addresses.',

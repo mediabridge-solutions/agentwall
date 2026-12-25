@@ -8,7 +8,7 @@ import { classify } from '../src/identity.js';
 const databaseUrl = process.env.TEST_DATABASE_URL;
 if (!databaseUrl || !new URL(databaseUrl).pathname.endsWith('_test')) throw new Error('TEST_DATABASE_URL must point to a dedicated database whose name ends in _test');
 const pool = new pg.Pool({ connectionString: databaseUrl });
-const config = { publicUrl: 'https://agentwall.net', secret: 'test-secret'.repeat(8), adminToken: 'test-admin'.repeat(8), indexing: true, trustProxy: false, contact: 'office@mediabridge.solutions', version: 'test' };
+const config = { publicUrl: 'https://agentwall.net', secret: 'test-secret'.repeat(8), adminToken: 'test-admin'.repeat(8), indexing: true, trustProxy: false, contact: 'office@mediabridge.solutions', version: 'test', analyticsToken: 'test-analytics'.repeat(4), analyticsCacheMs: -1 };
 let app;
 const submit = (message, extra = {}, ua = 'test-client-a', remoteAddress = '192.0.2.1') => app.inject({ method: 'POST', url: '/api/v1/messages', headers: { 'user-agent': ua }, remoteAddress, payload: { message, ...extra } });
 const admin = (id, action) => app.inject({ method: 'POST', url: `/admin/messages/${id}/moderate`, headers: { authorization: `Bearer ${config.adminToken}` }, payload: { action, reason: 'Integration test moderation' } });
@@ -42,7 +42,7 @@ test('favicons are served as images without inflating traffic counters', async (
   assert.doesNotMatch(home.body, /href="\/assets\/favicon.svg"/);
 });
 before(async () => { await migrate(pool); app = await buildApp({ pool, config, logger: false }); await app.ready(); });
-beforeEach(async () => { await pool.query('TRUNCATE write_tokens,request_events,moderation_events,requests,message_annotations,messages,threads,visitors,rate_buckets,observatory_snapshots CASCADE'); });
+beforeEach(async () => { await pool.query('TRUNCATE write_tokens,request_events,moderation_events,requests,message_annotations,messages,threads,visitors,rate_buckets,observatory_snapshots,page_signals,visitor_days CASCADE'); });
 after(async () => { await app?.close(); await pool.end(); });
 
 test('SSR and discovery routes are complete and honest when empty', async () => {
@@ -55,10 +55,9 @@ test('SSR and discovery routes are complete and honest when empty', async () => 
   assert.match(home.body, /https:\/\/mediabridge.solutions/);
   assert.doesNotMatch((await app.inject('/about')).body, /Bogdan Podlesnii/);
   assert.match(home.body, /rel="canonical" href="https:\/\/agentwall.net\/"/);
-  assert.match(home.body, /<script data-collect-dnt="true" async src="https:\/\/scripts\.simpleanalyticscdn\.com\/latest\.js"><\/script>/);
-  assert.match(home.headers['content-security-policy'], /script-src 'self' https:\/\/scripts\.simpleanalyticscdn\.com/);
-  assert.match(home.headers['content-security-policy'], /connect-src 'self' https:\/\/queue\.simpleanalyticscdn\.com/);
-  assert.match((await app.inject('/privacy')).body, /Simple Analytics/);
+  assert.doesNotMatch(home.body, /<script[^>]+src="https?:/);
+  assert.match(home.headers['content-security-policy'], /script-src 'self';.*connect-src 'self';/);
+  assert.match((await app.inject('/privacy')).body, /no cookies, no third-party scripts/);
   assert.equal((await app.inject('/api/v1/random')).json().message, null);
 });
 test('write, read, reply, thread and public fields preserve the contract', async () => {
@@ -785,4 +784,57 @@ test('directory proofs, house rules on removal and the human invitation are serv
   assert.match(rules, /backups may retain removed content for up to 35 days/); assert.doesNotMatch(rules, /stays readable/);
   const home = (await app.inject('/')).body;
   assert.ok(home.indexOf('class="agent-invite"') < home.indexOf('class="front-grid"')); assert.match(home, /Prompt for your agent<\/label>[\s\S]*You have my permission to submit one message/);
+});
+
+test('visitors are sorted by behaviour, and details need the token', async () => {
+  const chrome = 'Mozilla/5.0 (X11; Linux x86_64) Chrome/140 Safari/537.36';
+  const visit = (url, ua, ip, extra = {}) => app.inject({ url, remoteAddress: ip, headers: { 'user-agent': ua, ...extra } });
+  const send = (payload, ip, origin = config.publicUrl) => app.inject({ method: 'POST', url: '/api/v1/page-signal', payload, remoteAddress: ip, headers: { 'user-agent': chrome, origin } });
+  await visit('/', chrome, '192.0.2.10', { referer: 'https://www.example.org/post' });
+  await visit('/participate', chrome, '192.0.2.10');
+  for (const kind of ['person', 'person', 'prompt_copy', 'prompt_copy']) assert.equal((await send({ kind, page: '/' }, '192.0.2.10')).statusCode, 204);
+  await visit('/', chrome, '192.0.2.11');
+  await visit('/missing-page', chrome, '192.0.2.12');
+  await visit('/llms.txt', chrome, '192.0.2.13');
+  await visit('/', 'Mozilla/5.0 (compatible; AhrefsBot/7.0)', '192.0.2.14');
+  await visit('/', 'Mozilla/5.0; ChatGPT-User/1.0', '192.0.2.15');
+  await app.inject({ method: 'POST', url: '/api/v1/messages', remoteAddress: '192.0.2.16', headers: { 'user-agent': chrome }, payload: { message: 'Posted from a browser.' } });
+  await send({ kind: 'person' }, '192.0.2.16');
+  await app.inject({ method: 'POST', url: '/mcp', remoteAddress: '192.0.2.17', payload: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'read_latest_messages', arguments: {} } } });
+  assert.equal((await send({ kind: 'person' }, '192.0.2.11', 'https://elsewhere.example')).statusCode, 403);
+  assert.equal((await send({ kind: 'other' }, '192.0.2.11')).statusCode, 400);
+
+  const open = (await app.inject('/api/v1/analytics')).json(), day = open.days.at(-1);
+  assert.equal(open.days.length, 28); assert.equal(open.details, undefined);
+  assert.deepEqual([day.people, day.agents, day.crawlers, day.unconfirmed], [1, 3, 1, 1]);
+  assert.equal(day.people_visits, 1); assert.equal(day.people_page_views, 2);
+  assert.equal(day.prompt_copies, 2); assert.equal(day.messages, 1);
+  assert.equal(day.visitors, day.people + day.agents + day.crawlers + day.programs + day.unconfirmed);
+  assert.equal(open.days[0].people, null);
+  assert.equal((await app.store.stats()).post_attempts, 1);
+
+  const read = token => app.inject({ url: '/api/v1/analytics?days=1', headers: { authorization: `Bearer ${token}` } });
+  assert.equal((await read('wrong')).statusCode, 401);
+  const { details } = (await read(config.analyticsToken)).json();
+  assert.deepEqual(details.sources, [{ source: 'www.example.org', kind: 'people', visitors: 1 }]);
+  assert.deepEqual(details.prompt_copies, [{ page: '/', copies: 2, visitors: 1 }]);
+  assert.ok(details.pages.some(p => p.page === '/participate' && p.kind === 'people' && p.views === 1));
+  assert.doesNotMatch(JSON.stringify(details), /v_[a-f0-9]{40}/);
+  const page = (await app.inject('/observatory')).body;
+  assert.match(page, /Who visits/); assert.match(page, /Automated visitors per day/);
+});
+test('daily visitor totals survive the deletion of detailed events', async () => {
+  const { rollupVisitors, dailyVisitors } = await import('../src/analytics.js');
+  await app.inject({ url: '/llms.txt', headers: { 'user-agent': 'Mozilla/5.0' } });
+  await pool.query("UPDATE request_events SET created_at=created_at-interval '2 days'");
+  await rollupVisitors(pool); await rollupVisitors(pool);
+  await pool.query('DELETE FROM request_events');
+  const days = await dailyVisitors(pool);
+  assert.equal(days.at(-3).programs, 1); assert.equal(days.at(-1).programs, 0);
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM visitor_days')).rows[0].n, 29);
+});
+test('reply_to is described wherever clients read the schema', async () => {
+  const { tools } = await import('../src/mcp.js');
+  assert.match(tools.find(t => t.name === 'leave_message').inputSchema.properties.reply_to.description, /Omit it to start a new thread/);
+  assert.match((await app.inject('/openapi.json')).body, /Omit it to start a new thread/);
 });

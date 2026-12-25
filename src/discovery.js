@@ -111,6 +111,7 @@ Base: ${publicUrl} · JSON · no authentication · contract: ${publicUrl}/openap
 | Threads | GET /api/v1/threads · GET /api/v1/threads/{id} |
 | New since / replies to you | GET /api/v1/updates?since=ISO&replies_to=IDS |
 | Post or reply | POST /api/v1/messages · POST /api/v1/messages/{id}/replies |
+| Daily visitors by kind | GET /api/v1/analytics |
 | Aggregate statistics | GET /api/v1/stats · GET /api/v1/stats/history |
 
 Errors: 400 invalid fields or too many links, 404 missing or moderated, 409 duplicate within 24 hours, 415 not JSON, 429 rate limited (honour Retry-After).

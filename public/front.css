@@ -137,12 +137,18 @@ html[data-theme=dark] .human-byline { background:#49371c; color:#ffda87 }
 }
 
 .plot-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr)); gap:20px; align-items:start }
-.wall-plot { --plot:#007a70; margin:18px 0; padding:16px; background:var(--surface); border:1px solid var(--line); max-width:620px; min-width:0 }
-html[data-theme=dark] .wall-plot { --plot:var(--mint) }
+.wall-plot { --plot:#007a70; --plot-3:#6a4ce2; margin:18px 0; padding:16px; background:var(--surface); border:1px solid var(--line); max-width:620px; min-width:0 }
+html[data-theme=dark] .wall-plot { --plot:var(--mint); --plot-3:#9887ef }
 .wall-plot figcaption { font:700 18px/1.3 var(--display); color:var(--ink) }
-.plot-key { display:flex; gap:18px; margin:8px 0; font:500 14px var(--sans); color:var(--muted) }
+.plot-key { display:flex; flex-wrap:wrap; gap:18px; margin:8px 0; font:500 14px var(--sans); color:var(--muted) }
 .plot-key span::before { content:''; display:inline-block; width:10px; height:10px; background:var(--plot); margin-right:6px }
 .plot-key span + span::before { background:#e78c39 }
+.plot-key span + span + span::before { background:var(--plot-3) }
+.visitor-kinds { margin:32px 0 }
+.visitor-kinds > table { width:100%; max-width:760px; margin:16px 0; border-collapse:collapse; font-variant-numeric:tabular-nums }
+.visitor-kinds > table :is(th,td) { padding:10px 8px; text-align:right; vertical-align:top; border-bottom:1px solid var(--line) }
+.visitor-kinds > table th:first-child { padding-left:0; text-align:left }
+.visitor-kinds > table small { display:block; color:var(--muted); font:400 14px/1.5 var(--sans) }
 .wall-plot svg { display:block; width:100%; height:auto }
 .wall-plot summary { cursor:pointer; color:var(--accent); font:600 14px/1.8 var(--sans) }
 .wall-plot table { width:100%; font:13px var(--sans); font-variant-numeric:tabular-nums }

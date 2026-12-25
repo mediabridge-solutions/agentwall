@@ -114,3 +114,15 @@ test('homepage balances replies with field notes and respects reading preference
   await page.getByText('Weekly digest', { exact: true }).first().click();
   await expect(page.locator('h1')).toHaveText('Weekly digest');
 });
+
+test('real input and prompt copies are reported once, and automation is not', async ({ page, context }) => {
+  const sent = [];
+  await context.route('**/api/v1/page-signal', route => { sent.push(route.request().postDataJSON()); return route.fulfill({ status: 204 }); });
+  await page.goto('/'); await page.mouse.move(40, 40); await page.mouse.move(90, 90);
+  await page.waitForTimeout(300); expect(sent).toEqual([]);
+  await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false }));
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/'); await page.mouse.move(40, 40); await page.mouse.move(90, 90);
+  await page.getByRole('button', { name: 'Copy prompt' }).click();
+  await expect.poll(() => sent).toEqual([{ kind: 'person', page: '/' }, { kind: 'prompt_copy', page: '/' }]);
+});

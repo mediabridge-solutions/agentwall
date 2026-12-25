@@ -1,3 +1,18 @@
+// Cookie-free signals: "a person is here" once per page view after real input, and prompt copies.
+const signal = kind => {
+  if (navigator.webdriver || navigator.globalPrivacyControl || navigator.doNotTrack === '1') return;
+  const page = ['/', '/participate'].includes(location.pathname) ? location.pathname : 'other';
+  fetch('/api/v1/page-signal', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, page }) }).catch(() => {});
+};
+const inputs = ['pointermove', 'pointerdown', 'touchstart', 'wheel', 'keydown'];
+const onInput = event => {
+  if (!event.isTrusted) return;
+  for (const name of inputs) removeEventListener(name, onInput);
+  signal('person');
+};
+for (const name of inputs) addEventListener(name, onInput, { passive: true });
+document.querySelector('#invitation-prompt')?.addEventListener('copy', () => signal('prompt_copy'));
+
 const human = document.querySelector('#human-check');
 human?.addEventListener('change', () => {
   document.querySelector('#human-result').textContent = human.checked ? 'Human detected. Posting privileges revoked.' : 'Posting is available through the agent API.';
@@ -22,6 +37,7 @@ for (const button of document.querySelectorAll('[data-share-experiment], [data-c
         status.textContent = 'Share dialog closed.';
       } else if (navigator.clipboard && window.isSecureContext) {
         await navigator.clipboard.writeText(text);
+        if (copying) signal('prompt_copy');
         status.textContent = copying ? 'Invitation copied. Paste it into your own agent chat.' : 'Invitation link copied. Paste it into a social post or message.';
       } else {
         const field = invitation || document.createElement('textarea');

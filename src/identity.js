@@ -3,9 +3,11 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 export const hash = (secret, value) => createHmac('sha256', secret).update(value).digest('hex');
 export function classify(ua = '') {
   const rules = [
+    [/ChatGPT-User|Claude-User|Perplexity-User|MistralAI-User/i, 'known_ai_assistant', 0.65, 'Self-reported AI assistant fetching a page for its user; not network-verified'],
     [/Googlebot|bingbot|DuckDuckBot|Baiduspider/i, 'known_search_bot', 0.65, 'Self-reported search crawler User-Agent; not network-verified'],
-    [/GPTBot|ChatGPT-User|OAI-SearchBot|ClaudeBot|Claude-User|Claude-SearchBot|PerplexityBot|Perplexity-User|Google-Extended/i, 'known_ai_crawler', 0.65, 'Self-reported AI crawler User-Agent; not model verification'],
+    [/GPTBot|OAI-SearchBot|ClaudeBot|Claude-SearchBot|PerplexityBot|Google-Extended/i, 'known_ai_crawler', 0.65, 'Self-reported AI crawler User-Agent; not model verification'],
     [/LangChain|AutoGPT|OpenClaw|CrewAI|agent-framework/i, 'known_agent_framework', 0.55, 'User-Agent contains a framework name'],
+    [/bot\b|crawl|spider|slurp|facebookexternalhit|HeadlessChrome/i, 'other_crawler', 0.5, 'User-Agent names a bot, crawler or headless browser'],
     [/curl|wget|python|httpx|node|undici|Go-http-client|axios/i, 'suspected_machine_client', 0.4, 'Programmatic HTTP client; may be operated by a human'],
     [/Mozilla\//i, 'human_browser', 0.3, 'Browser-like User-Agent; may be automated'],
   ];

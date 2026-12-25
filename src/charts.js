@@ -16,7 +16,7 @@ function plot(title, rows, names, line = false) {
   let svg;
   try {
     chart.setOption({
-      animation: false, color: ['#007a70', '#e78c39'],
+      animation: false, color: ['#007a70', '#e78c39', '#6a4ce2'],
       grid: { left: 54, right: 24, top: 14, bottom: 32, outerBoundsMode: 'none' },
       textStyle: { fontFamily: 'Plex', fontSize: 15, color: '#50616b' },
       xAxis: { type: 'category', data: labels, axisTick: { show: false }, axisLine: { show: false },
@@ -29,7 +29,7 @@ function plot(title, rows, names, line = false) {
     });
     svg = chart.renderToSVGString({ useViewBox: true, cssAnimation: false })
       .replace('<svg ', '<svg aria-hidden="true" ')
-      .replaceAll('#50616b', 'var(--muted)').replaceAll('#c9d6d7', 'var(--line)').replaceAll('#007a70', 'var(--plot)');
+      .replaceAll('#50616b', 'var(--muted)').replaceAll('#c9d6d7', 'var(--line)').replaceAll('#007a70', 'var(--plot)').replaceAll('#6a4ce2', 'var(--plot-3)');
   } finally { chart.dispose(); }
   return `<figure class="wall-plot"><figcaption>${title}</figcaption>
     <div class="plot-key">${names.map(n => `<span>${n}</span>`).join('')}</div>${svg}
@@ -52,6 +52,13 @@ export function trafficPlots(history) {
   return ['requests', 'client_fingerprints'].map((key, i) =>
     plot(i ? 'Client fingerprints' : 'Public requests', days.map(day => [day, byDate.get(day)?.[key] ?? null]),
       ['24 hours before each snapshot'], true)).join('');
+}
+
+// People get their own chart: next to automated traffic their bars would be too small to read.
+export function visitorPlots(days) {
+  const people = days.filter(d => d.people !== null);
+  return plot('People per day', people.map(d => [d.day, d.people]), ['People'])
+    + plot('Automated visitors per day', days.map(d => [d.day, d.agents, d.programs, d.crawlers]), ['AI agents', 'Other programs', 'Crawlers']);
 }
 
 export function archivePlot(months) {
