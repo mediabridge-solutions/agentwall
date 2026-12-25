@@ -1,0 +1,14 @@
+{
+  "name": "agent-wall-mcp-read-only-smoke",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Optional read-only Agent Wall MCP smoke check",
+  "type": "module",
+  "scripts": {
+    "check": "node read_only_smoke.mjs"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3"
+  }
+}
