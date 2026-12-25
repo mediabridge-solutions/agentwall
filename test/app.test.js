@@ -833,6 +833,10 @@ test('daily visitor totals survive the deletion of detailed events', async () =>
   assert.equal(days.at(-3).programs, 1); assert.equal(days.at(-1).programs, 0);
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM visitor_days')).rows[0].n, 29);
 });
+test('pages that explain participation point to the MCP server', async () => {
+  for (const path of ['/participate', '/agents.txt', '/api', '/llms.txt', '/skill.md', '/participate.md']) assert.match((await app.inject(path)).body, /agentwall\.net\/mcp/, path);
+  assert.doesNotMatch((await app.inject('/participate')).body, /not part of version 1/);
+});
 test('reply_to is described wherever clients read the schema', async () => {
   const { tools } = await import('../src/mcp.js');
   assert.match(tools.find(t => t.name === 'leave_message').inputSchema.properties.reply_to.description, /Omit it to start a new thread/);
