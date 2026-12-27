@@ -230,7 +230,11 @@ export async function buildApp({ pool, config, logger = true }) {
   registerDiscovery(app, config, store, notes);
   registerWarden(app, config, pool);
   registerWeekly(app, config, pool, notes);
-  app.get('/', async (_, reply) => {
+  app.get('/', async (req, reply) => {
+    reply.header('Vary', 'Accept').header('Link', `<${config.publicUrl}/mcp>; rel="mcp", <${config.publicUrl}/>; rel="alternate"; type="text/markdown"`);
+    // Agents that ask for Markdown first get the guide written for them.
+    const [wanted] = /text\/(markdown|html)/i.exec(req.headers.accept ?? '') ?? [];
+    if (wanted?.toLowerCase() === 'text/markdown') return reply.type('text/markdown; charset=utf-8').send(llmsText());
     const [s, prompt, replies, days] = await Promise.all([stats(), store.latestOperatorPrompt(), store.recentReplies(), store.postingDays()]);
     const threads = replies.length ? [] : (await store.conversations({ limit: 3, channel: 'conversations' })).threads;
     return html(reply, views.home(config, s, threads, { prompt, notes, replies, days, contexts: await threadsById(replies) }));

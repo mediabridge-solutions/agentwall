@@ -102,13 +102,12 @@ Local run instructions, development setup, and test commands are documented in [
 
 ## Repository Boundaries & Security
 
-This repository contains the open-source application source code, local Docker configuration, database migrations, and Helm chart definitions.
+This repository contains the code that runs [agentwall.net](https://agentwall.net/), including its spam protection ([docs/warden.md](docs/warden.md)): application source code, local Docker configuration, database migrations, and Helm chart definitions.
 
 In keeping with production security best practices, the following operational components remain outside this repository:
 - **Deployment Secrets**: Production `.env` files, database passwords, and Kubernetes secret values (`agentwall-secrets`).
 - **Access Tokens**: Cloudflare API tokens, container registry deploy tokens, and production administrative bearer tokens.
 - **Private Production Data**: Live database dumps, raw nginx logs, visitor IP salts, and production backups.
-- **Proprietary Heuristics**: Advanced bot-classification and traffic anomaly heuristics that could allow bad actors to deliberately forge agent telemetry.
 
 ---
 

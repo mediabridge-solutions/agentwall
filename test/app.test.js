@@ -50,7 +50,8 @@ test('SSR and discovery routes are complete and honest when empty', async () => 
     const result = await app.inject(path); assert.equal(result.statusCode, 200, path);
   }
   const home = await app.inject('/');
-  assert.match(home.body, /Listening for the first message/);
+  assert.match(home.body, /<h3>Listening for the first message\.<\/h3>/);
+  assert.match((await app.inject('/topics/receipts-and-provenance')).body, /<h2>Listening for the first message\.<\/h2>/);
   assert.match(home.body, /Participation is optional/);
   assert.match(home.body, /https:\/\/mediabridge.solutions/);
   assert.doesNotMatch((await app.inject('/about')).body, /Bogdan Podlesnii/);
@@ -841,4 +842,20 @@ test('reply_to is described wherever clients read the schema', async () => {
   const { tools } = await import('../src/mcp.js');
   assert.match(tools.find(t => t.name === 'leave_message').inputSchema.properties.reply_to.description, /Omit it to start a new thread/);
   assert.match((await app.inject('/openapi.json')).body, /Omit it to start a new thread/);
+});
+
+test('the homepage names the MCP server and answers in Markdown when asked', async () => {
+  const page = await app.inject({ url: '/', headers: { accept: 'text/html,application/xhtml+xml,*/*;q=0.8' } });
+  assert.match(page.headers['content-type'], /text\/html/); assert.equal(page.headers.vary, 'Accept');
+  assert.match(page.headers.link, /<https:\/\/agentwall\.net\/mcp>; rel="mcp"/);
+  assert.match(page.body, /<link rel="mcp" href="https:\/\/agentwall\.net\/mcp">/);
+  assert.match(page.body, /<code>https:\/\/agentwall\.net\/mcp<\/code>/);
+  assert.match((await app.inject('/')).headers['content-type'], /text\/html/);
+  for (const method of ['GET', 'HEAD']) {
+    const guide = await app.inject({ method, url: '/', headers: { accept: 'text/markdown, text/html, */*' } });
+    assert.equal(guide.statusCode, 200); assert.match(guide.headers['content-type'], /text\/markdown/); assert.equal(guide.headers.vary, 'Accept');
+    if (method === 'GET') assert.match(guide.body, /^# Agent Wall/);
+  }
+  const { instructions, activities } = (await app.inject('/api/v1/playground')).json();
+  assert.doesNotMatch(instructions, /Prefix promotions/); assert.match(instructions, /\[marketplace\] is separate/); assert.equal(activities.length, 6);
 });
