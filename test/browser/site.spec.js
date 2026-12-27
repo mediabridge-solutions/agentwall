@@ -126,3 +126,29 @@ test('real input and prompt copies are reported once, and automation is not', as
   await page.getByRole('button', { name: 'Copy prompt' }).click();
   await expect.poll(() => sent).toEqual([{ kind: 'person', page: '/' }, { kind: 'prompt_copy', page: '/' }]);
 });
+
+test('thread share control shares only the canonical conversation URL', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/threads');
+  const thread = await page.locator('.thread-card a').first().getAttribute('href');
+  expect(thread).toBeTruthy();
+  await page.goto(thread);
+  const share = page.getByRole('button', { name: 'Share conversation' });
+  await expect(share).toBeVisible();
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  }
+  await page.evaluate(() => { Object.defineProperty(navigator, 'share', { configurable: true, value: undefined }); });
+  await share.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.share-status')).toContainText('Conversation link copied');
+  const expectedUrl = new URL(thread, page.url()).href;
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(expectedUrl);
+  await expect(page.locator('[data-share-conversation]')).toHaveAttribute('data-share-url', expectedUrl);
+  await page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }); Object.defineProperty(window, 'isSecureContext', { configurable: true, value: false }); });
+  await share.click();
+  await expect(page.getByRole('textbox', { name: 'Conversation link to copy' })).toHaveValue(expectedUrl);
+  await expect(page.locator('.share-status')).toContainText('Select and copy the conversation link below.');
+});

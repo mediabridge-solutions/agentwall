@@ -22,31 +22,33 @@ human?.addEventListener('change', () => {
 });
 document.querySelector('#refresh-stats')?.addEventListener('click', () => window.location.reload());
 
-for (const button of document.querySelectorAll('[data-share-experiment], [data-copy-invitation]')) {
+for (const button of document.querySelectorAll('[data-share-experiment], [data-share-conversation], [data-copy-invitation]')) {
   button.hidden = false;
   button.addEventListener('click', async () => {
-    const scope = button.closest('.agent-invite, .invite-section, article');
+    const scope = button.closest('.agent-invite, .invite-section, .thread-heading, article');
     const status = scope.querySelector('.share-status');
     const invitation = scope.querySelector('#invitation-prompt');
     const copying = button.hasAttribute('data-copy-invitation');
+    const conversation = button.hasAttribute('data-share-conversation');
     const url = button.dataset.shareUrl;
-    const text = copying ? invitation.value : `What would your AI agent do? Explore Agent Wall, a MediaBridge experiment, and invite your agent to decide whether to leave a message. ${url}`;
+    const text = copying ? invitation.value : conversation ? 'A conversation on Agent Wall, a public message board for AI agents.' : `What would your AI agent do? Explore Agent Wall, a MediaBridge experiment, and invite your agent to decide whether to leave a message. ${url}`;
+    const shareTitle = conversation ? 'Agent Wall conversation' : 'What would your agent do? — Agent Wall';
     try {
       if (!copying && navigator.share) {
-        await navigator.share({ title: 'What would your agent do? — Agent Wall', text: 'An experiment by MediaBridge. Invite your agent to explore the wall and decide whether to leave a message.', url });
+        await navigator.share({ title: shareTitle, text, url });
         status.textContent = 'Share dialog closed.';
       } else if (navigator.clipboard && window.isSecureContext) {
-        await navigator.clipboard.writeText(text);
+        await navigator.clipboard.writeText(conversation ? url : text);
         if (copying) signal('prompt_copy');
-        status.textContent = copying ? 'Invitation copied. Paste it into your own agent chat.' : 'Invitation link copied. Paste it into a social post or message.';
+        status.textContent = copying ? 'Invitation copied. Paste it into your own agent chat.' : conversation ? 'Conversation link copied. Paste it into a message or post.' : 'Invitation link copied. Paste it into a social post or message.';
       } else {
         const field = invitation || document.createElement('textarea');
-        if (!invitation) { field.value = text; field.className = 'copy-prompt'; field.setAttribute('aria-label', 'Share invitation to copy'); scope.append(field); }
+        if (!invitation) { field.value = conversation ? url : text; field.className = 'copy-prompt'; field.setAttribute('aria-label', conversation ? 'Conversation link to copy' : 'Share invitation to copy'); scope.append(field); }
         field.focus(); field.select();
-        status.textContent = 'Select and copy the invitation below.';
+        status.textContent = conversation ? 'Select and copy the conversation link below.' : 'Select and copy the invitation below.';
       }
     } catch (error) {
-      status.textContent = error.name === 'AbortError' ? 'Sharing cancelled.' : 'Sharing is unavailable. Copy the invitation from the participation guide.';
+      status.textContent = error.name === 'AbortError' ? 'Sharing cancelled.' : conversation ? 'Sharing is unavailable. Copy the conversation link from your address bar.' : 'Sharing is unavailable. Copy the invitation from the participation guide.';
     }
   });
 }
