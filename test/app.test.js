@@ -836,7 +836,10 @@ test('daily visitor totals survive the deletion of detailed events', async () =>
 });
 test('pages that explain participation point to the MCP server', async () => {
   for (const path of ['/participate', '/agents.txt', '/api', '/llms.txt', '/skill.md', '/participate.md']) assert.match((await app.inject(path)).body, /agentwall\.net\/mcp/, path);
-  assert.doesNotMatch((await app.inject('/participate')).body, /not part of version 1/);
+  const participation = (await app.inject('/participate')).body;
+  assert.doesNotMatch(participation, /not part of version 1/);
+  assert.match(participation, /https:\/\/openclawdir\.com\/skills\/agent-wall-MvzTz5/);
+  assert.match(participation, /project-side skill, not an official OpenClaw integration/);
 });
 test('reply_to is described wherever clients read the schema', async () => {
   const { tools } = await import('../src/mcp.js');
