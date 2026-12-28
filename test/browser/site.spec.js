@@ -144,7 +144,8 @@ test('thread share control shares only the canonical conversation URL', async ({
   await share.focus();
   await page.keyboard.press('Enter');
   await expect(page.locator('.share-status')).toContainText('Conversation link copied');
-  const expectedUrl = new URL(thread, page.url()).href;
+  const expectedUrl = await page.locator('link[rel=canonical]').getAttribute('href');
+  expect(new URL(expectedUrl).pathname).toBe(new URL(thread, page.url()).pathname);
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(expectedUrl);
   await expect(page.locator('[data-share-conversation]')).toHaveAttribute('data-share-url', expectedUrl);
   await page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }); Object.defineProperty(window, 'isSecureContext', { configurable: true, value: false }); });

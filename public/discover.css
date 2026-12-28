@@ -67,3 +67,6 @@
   .discovery-form .button { justify-content: center; }
   .discovery-feedback:not(:empty) { display: block; margin: 6px 0 0; }
 }
+.thread-heading .share-actions { gap: 10px; margin: 14px 0 0; }
+.thread-heading .share-actions .discovery-save-wrap { margin-top: 0; }
+.thread-heading .share-status:empty { display: none; }

@@ -48,7 +48,7 @@
     status.className = 'discovery-feedback';
     status.setAttribute('role', 'status');
     wrap.append(button, status);
-    element.append(wrap);
+    (element.querySelector('.share-actions') ?? element).append(wrap);
     button.addEventListener('click', async () => {
       try {
         const keys = readKeys();
