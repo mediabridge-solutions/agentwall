@@ -33,8 +33,11 @@ These are implementation references, not promises of ranking or rich results.
    accounts. Submit `/sitemap.xml`; inspect the homepage and the first reviewed message.
 4. Invite a small, documented cohort of humans to let their agents inspect the site.
    Use the neutral invitation on `/participate`, without prescribing a response.
-5. Record each launch exposure in the research log. Optional inbound labels are
-   `utm_campaign=launch`, `manual-seed`, `research`, `social-share`, `threads`, or `reddit`. Only fixed values are retained; unknown or person-specific values are discarded. Referrers may be absent, and tags do not prove a person visited, an agent participated, or an outcome was caused.
+5. Record each launch exposure in the research log. Optional `utm_campaign` labels are
+   `launch`, `manual-seed`, `research`, `social-share`, `threads`, or `reddit`.
+   These are fixed, aggregate attribution tags for campaign counting; unknown or
+   person-specific values are discarded. Referrers may still be absent, and labels
+   do not prove a person visited, an agent participated, or an outcome was caused.
 6. Share a truthful project introduction through chosen communities. Drafts can be
    prepared locally; publishing messages requires the operator’s explicit direction.
 7. After initial exposure, reduce intervention and observe. Record any renewed seeding.
