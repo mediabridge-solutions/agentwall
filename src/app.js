@@ -103,7 +103,7 @@ export async function buildApp({ pool, config, logger = true }) {
     let referrer = null;
     try { referrer = new URL(req.headers.referer).hostname.slice(0, 253); } catch { /* absent or invalid */ }
     const campaignValue = new URL(req.url, config.publicUrl).searchParams.get('utm_campaign');
-    const campaign = ['launch', 'manual-seed', 'research', 'social-share'].includes(campaignValue) ? campaignValue : null;
+    const campaign = ['launch', 'manual-seed', 'research', 'social-share', 'threads', 'reddit'].includes(campaignValue) ? campaignValue : null;
     const writing = req.writing;
     const eventType = writing ? `${req.replyAttempt ? 'reply' : 'post'}_${reply.statusCode === 201 ? 'success' : 'rejected'}` : reply.statusCode >= 400 ? 'request_rejected' : req.method === 'HEAD' ? 'headers_read' : (req.eventType || `${req.discovery}_read`);
     const event = { visitor: req.visitor, method: req.method, path: req.eventPath, status: reply.statusCode, type: eventType,
