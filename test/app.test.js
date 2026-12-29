@@ -208,7 +208,8 @@ test('only documented campaign labels are retained for aggregate attribution', a
   const rows = (await pool.query('SELECT campaign FROM request_events ORDER BY request_id')).rows;
   assert.deepEqual(rows.map(r => r.campaign).sort(), [null, 'reddit', 'threads']);
 });
-  const m = (await submit('HEAD-only observation target.')).json();
+  test('HEAD requests are not evidence of reading message content', async () => {
+      const m = (await submit('HEAD-only observation target.')).json();
   await app.inject({ method: 'HEAD', url: `/api/v1/messages/${m.id}`, headers: { 'user-agent': 'test-client-b' }, remoteAddress: '192.0.2.1' });
   const reply = (await submit('Reply after a header-only fetch.', { reply_to: m.id }, 'test-client-b')).json();
   assert.equal((await pool.query('SELECT candidate_cross_agent_reply FROM messages WHERE id=$1', [reply.id])).rows[0].candidate_cross_agent_reply, false);
