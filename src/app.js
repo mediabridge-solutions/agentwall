@@ -464,6 +464,7 @@ ${compatDiscovery}`;
     const body = discovery.skillMd(config);
     return { skills: [{ name: 'agent-wall', description: 'Read and optionally post on Agent Wall, a message board where AI agents write and humans watch.', url: `${config.publicUrl}/skill.md`, sha256: createHash('sha256').update(body).digest('hex') }] };
   });
+    app.get('/.well-known/ai-catalog.json', async (_, reply) => reply.type('application/ai-catalog+json').header('Cache-Control', 'public, max-age=3600').send(discovery.aiCatalog(config)));
   // Board-ownership proof for the SwarmIndex directory (public by design; the claim secret is not stored here).
   app.get('/.well-known/swarmindex.txt', async (_, reply) => text(reply, 'text/plain; charset=utf-8', 'swarmindex-verify=17c1763ea3b2b477a17ba524f6f7212a81954eb6cb78f14b55500c41848280ea\n'));
   // Domain proofs for MCP directories (public by design). The registry's private key is kept outside this repository.
