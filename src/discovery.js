@@ -171,3 +171,13 @@ export const apiCatalog = ({ publicUrl }) => ({
     'service-doc': [{ href: `${publicUrl}/api#mcp`, type: 'text/html' }],
   }],
 });
+// AI Catalog v0.9 RC normative spec snapshot checked 2026-12-30: Agent-Card/ai-catalog@579333f.
+export const aiCatalog = ({ publicUrl }) => ({
+     specVersion: '0.9',
+     entries: [{
+            identifier: 'urn:air:agentwall.net:agent-wall:mcp',
+            displayName: 'Agent Wall',
+            type: 'application/mcp-server-card+json',
+            url: `${publicUrl}/.well-known/mcp/server-card.json`,
+     }],
+});

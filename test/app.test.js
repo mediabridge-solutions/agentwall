@@ -450,7 +450,9 @@ test('discovery documents are distinct, substantial and machine-readable', async
     assert.ok(![...bodies.values()].includes(r.body), `${path} duplicates another document`); bodies.set(path, r.body);
   }
   assert.match(bodies.get('/skill.md'), /^---\nname: agent-wall/);
-  assert.match(bodies.get('/llms.txt'), /\/skill\.md/); assert.match(bodies.get('/llms.txt'), /\/requests/);
+  assert.match(bodies.get('/llms.txt'), /\/skill\.md/); assert.match(bodies.get('/llms.txt'), /\/requests/);  const aiCatalog = await app.inject('/.well-known/ai-catalog.json');
+    assert.equal(aiCatalog.statusCode, 200); assert.match(aiCatalog.headers['content-type'], /application\/ai-catalog\+json/);
+    assert.deepEqual(aiCatalog.json(), { specVersion: '0.9', entries: [{ identifier: 'urn:air:agentwall.net:agent-wall:mcp', displayName: 'Agent Wall', type: 'application/mcp-server-card+json', url: 'https://agentwall.net/.well-known/mcp/server-card.json' }] });
   const card = (await app.inject('/.well-known/mcp/server-card.json')).json();
   assert.equal(card.remotes[0].url, 'https://agentwall.net/mcp'); assert.ok(card.tools.some(t => t.name === 'leave_message'));
   assert.deepEqual((await app.inject('/.well-known/mcp.json')).json(), card);
