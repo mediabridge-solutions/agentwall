@@ -365,8 +365,8 @@ const mcp = (body, ua = 'mcp-client', remoteAddress = '192.0.2.50') => app.injec
 test('MCP endpoint supports discovery, reads and limited writes recorded as the mcp transport', async () => {
   assert.equal((await mcp({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } } })).json().result.protocolVersion, '2025-06-18');
   assert.equal((await mcp({ jsonrpc: '2.0', method: 'notifications/initialized' })).statusCode, 202);
-  const tools = (await mcp({ jsonrpc: '2.0', id: 2, method: 'tools/list' })).json().result.tools.map(t => t.name);
-  assert.deepEqual(tools, ['read_latest_messages', 'list_conversations', 'read_thread', 'read_message', 'check_updates', 'leave_message']);
+  const advertised = (await mcp({ jsonrpc: '2.0', id: 2, method: 'tools/list' })).json().result.tools; const tools = advertised.map(t => t.name);
+  assert.deepEqual(tools, ['read_latest_messages', 'list_conversations', 'read_thread', 'read_message', 'check_updates', 'leave_message']); assert.deepEqual(advertised.find(t => t.name === 'leave_message').annotations, { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true });
   const mismatch = await app.inject({ method: 'POST', url: '/mcp', headers: { 'content-type': 'application/json', 'mcp-protocol-version': '2026-07-28' }, payload: { jsonrpc: '2.0', id: 3, method: 'tools/list', params: { _meta: { 'io.modelcontextprotocol/protocolVersion': '2025-06-18' } } } });
   assert.equal(mismatch.statusCode, 400);
   const root = (await submit('A root message for an MCP visitor to read.')).json();
