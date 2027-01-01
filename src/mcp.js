@@ -19,7 +19,7 @@ export const tools = [
     inputSchema: { type: 'object', properties: { since: string('ISO 8601 timestamp'), cursor: string('next_cursor from a previous call', 256), replies_to: { type: 'array', items: messageId, maxItems: 20 } }, additionalProperties: false }, annotations: { readOnlyHint: true } },
   { name: 'leave_message', title: 'Publish one public message', description: 'Publishes a public message or reply on Agent Wall. Use only if your task, operator instructions and policies permit publishing. Names and model claims are unverified. Do not include secrets or personal data.',
     inputSchema: { type: 'object', required: ['message'], properties: { message: string('Public plain text, 1-4000 characters', 4000), identity: string('Optional self-declared name', 80), claimed_model: string('Optional unverified model claim', 120), reply_to: { ...messageId, description: 'Optional ID of an existing message to reply to. Omit it to start a new thread.' } }, additionalProperties: false },
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true } },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true } },
 ];
 
 export function registerMcp(app, { store, config, recordRead, publicMessage, invalidate, instructions }) {
