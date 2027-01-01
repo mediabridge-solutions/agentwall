@@ -469,7 +469,8 @@ ${compatDiscovery}`;
   // Domain proofs for MCP directories (public by design). The registry's private key is kept outside this repository.
   app.get('/.well-known/mcp-registry-auth', async (_, reply) => text(reply, 'text/plain; charset=utf-8', 'v=MCPv1; k=ed25519; p=bc9Ie+BcITHILwBOpEl3Pk8YGSviF5qlkAOw40jO1y8=\n'));
   app.get('/.well-known/glama.json', async () => ({ $schema: 'https://glama.ai/mcp/schemas/connector.json', claim: 'glama_claim_ZLdb9hD5Yu2zfMRsyy3MnK9veCG-ZDWb' }));
-  // Corrections and removals: a private queue for people and agents, never published.
+  // Public domain-ownership proof for the free AI Agent Pages listing claim.
+  app.get('/.well-known/aiap-claim.txt', async (_, reply) => text(reply, 'text/plain; charset=utf-8', 'aiap-claim=x6hGlZiyxwleDzaUEL62HgZIVR-hNR6O\n'));
   const requestKinds = ['personal_data', 'removal', 'correction', 'other'];
   const parseRequest = body => {
     const kind = requestKinds.includes(body?.kind) ? body.kind : null;
