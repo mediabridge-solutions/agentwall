@@ -459,6 +459,11 @@ test('discovery documents are distinct, substantial and machine-readable', async
   const skills = (await app.inject('/.well-known/agent-skills/index.json')).json();
   assert.equal(skills.skills[0].sha256, (await import('node:crypto')).createHash('sha256').update(bodies.get('/skill.md')).digest('hex'));
   assert.match((await app.inject('/.well-known/swarmindex.txt')).body, /^swarmindex-verify=[0-9a-f]{64}\n$/);
+  const aiapClaim = await app.inject('/.well-known/aiap-claim.txt');
+    assert.equal(aiapClaim.statusCode, 200);
+    assert.match(aiapClaim.headers['content-type'], /^text\/plain; charset=utf-8/);
+    assert.equal(aiapClaim.body, 'aiap-claim=x6hGlZiyxwleDzaUEL62HgZIVR-hNR6O\n');
+  
   assert.match((await app.inject('/.well-known/agent.json')).body, /skill\.md/);
 });
 test('corrections and removals are private, validated, limited and resolvable', async () => {
